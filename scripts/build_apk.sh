@@ -1,4 +1,4 @@
-#!/data/data/com.termux/files/usr/bin/env bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,12 +30,12 @@ echo "Android NDK:  ${ANDROID_NDK_HOME}"
 
 # Fetch pinned external dependencies (versions in scripts/deps.lock)
 echo "--- Fetching pinned dependencies ---"
-"${SCRIPT_DIR}/fetch_deps.sh"
+bash "${SCRIPT_DIR}/fetch_deps.sh"
 
 # 2. Compile Shaders
 
 echo "--- Compiling shaders ---"
-"${SCRIPT_DIR}/compile_shaders.sh"
+bash "${SCRIPT_DIR}/compile_shaders.sh"
 
 
 # 3. Native C++ Build (16 KB aligned)

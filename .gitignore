@@ -33,7 +33,8 @@ logcat_*.txt
 
 # APK signature artifacts
 *.idsig
-debug.keystore
+*.keystore
+*.keystore.*
 *.png
 
 # Staging ephemeral directory

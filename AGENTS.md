@@ -17,8 +17,9 @@ The `~/AI/arm64-ndk/arm64-android.toolchain.cmake` toolchain must be present (se
 
 The entire build, 16 KB ELF alignment, packaging, signing, and auto-installation is encapsulated in a single script:
 ```bash
-./scripts/build_apk.sh
+bash scripts/build_apk.sh
 ```
+Don't run termux-fix-shebang on tracked scripts.
 
 ## Dependencies
 
