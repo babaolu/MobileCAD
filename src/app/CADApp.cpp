@@ -2585,26 +2585,18 @@ void CADApp::renderCompassGizmo()
     }
 }
 
-void CADApp::openNumpad(const char* title, float* target, float minVal, float maxVal,
-                        float defaultVal, const char* format, std::function<void()> onChanged)
+void CADApp::openNumpad(const char* title, float initialValue, float minVal, float maxVal,
+                        float defaultVal, const char* format, std::function<void(float)> apply)
 {
     m_numpad.title = title ? title : "Value";
-    m_numpad.targetValue = target;
     m_numpad.minVal = minVal;
     m_numpad.maxVal = maxVal;
     m_numpad.defaultVal = defaultVal;
-    m_numpad.onChanged = std::move(onChanged);
+    m_numpad.apply = std::move(apply);
 
     char buf[64];
-    if (target)
-    {
-        snprintf(buf, sizeof(buf), format, *target);
-        m_numpad.inputBuffer = buf;
-    }
-    else
-    {
-        m_numpad.inputBuffer.clear();
-    }
+    snprintf(buf, sizeof(buf), format, initialValue);
+    m_numpad.inputBuffer = buf;
     m_numpadNeedOpen = true;
 }
 
@@ -2739,27 +2731,29 @@ void CADApp::renderNumpadPopup()
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.65f, 0.28f, 1.0f));
         if (ImGui::Button("Apply", ImVec2(actionBtnW, 44.0f)))
         {
-            if (m_numpad.targetValue)
+            float val = 0.0f;
+            bool parsed = false;
+            try
             {
-                pushUndoState();
-                try
+                if (!m_numpad.inputBuffer.empty())
                 {
-                    if (!m_numpad.inputBuffer.empty())
-                    {
-                        float val = std::stof(m_numpad.inputBuffer);
-                        if (val < m_numpad.minVal)
-                            val = m_numpad.minVal;
-                        if (val > m_numpad.maxVal)
-                            val = m_numpad.maxVal;
-                        *m_numpad.targetValue = val;
-                        if (m_numpad.onChanged)
-                            m_numpad.onChanged();
-                    }
-                }
-                catch (...)
-                {
+                    val = std::stof(m_numpad.inputBuffer);
+                    parsed = true;
                 }
             }
+            catch (...)
+            {
+            }
+            if (parsed && m_numpad.apply)
+            {
+                if (val < m_numpad.minVal)
+                    val = m_numpad.minVal;
+                if (val > m_numpad.maxVal)
+                    val = m_numpad.maxVal;
+                pushUndoState();
+                m_numpad.apply(val);
+            }
+            m_numpad.apply = nullptr;
             ImGui::CloseCurrentPopup();
         }
         ImGui::PopStyleColor();
@@ -2767,6 +2761,7 @@ void CADApp::renderNumpadPopup()
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(actionBtnW, 44.0f)))
         {
+            m_numpad.apply = nullptr;
             ImGui::CloseCurrentPopup();
         }
 
@@ -3190,10 +3185,27 @@ void CADApp::renderArchBlueprintOverlay()
     }
 }
 
-bool CADApp::drawNumericControl(const char* label, float* value, float step, float minVal,
-                                float maxVal, const char* format, std::function<void()> onChanged)
+CADApp::FloatTarget CADApp::paramTarget(size_t objIndex, float PrimitiveParams::*field)
 {
-    bool changed = false;
+    return [this, objIndex, field]() -> float*
+    { return objIndex < m_objects.size() ? &(m_objects[objIndex].params.*field) : nullptr; };
+}
+
+CADApp::IntTarget CADApp::paramTarget(size_t objIndex, int PrimitiveParams::*field)
+{
+    return [this, objIndex, field]() -> int*
+    { return objIndex < m_objects.size() ? &(m_objects[objIndex].params.*field) : nullptr; };
+}
+
+CADApp::Vec3Target CADApp::objectTarget(size_t objIndex, utils::math::Vec3f SceneObject::*field)
+{
+    return [this, objIndex, field]() -> utils::math::Vec3f*
+    { return objIndex < m_objects.size() ? &(m_objects[objIndex].*field) : nullptr; };
+}
+
+CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valueText)
+{
+    StepperAction action = StepperAction::None;
     ImGui::PushID(label);
 
     float btnW = 34.0f;
@@ -3218,10 +3230,7 @@ bool CADApp::drawNumericControl(const char* label, float* value, float step, flo
     ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
     if (ImGui::Button("-##dec", ImVec2(btnW, 0.0f)))
     {
-        *value -= step;
-        if (*value < minVal)
-            *value = minVal;
-        changed = true;
+        action = StepperAction::Decrement;
     }
     if (ImGui::IsItemActivated())
     {
@@ -3232,14 +3241,12 @@ bool CADApp::drawNumericControl(const char* label, float* value, float step, flo
     ImGui::SameLine();
 
     // [ value ] Direct-type button
-    char valBuf[32];
-    snprintf(valBuf, sizeof(valBuf), format, *value);
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.30f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.35f, 0.50f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.16f, 0.22f, 1.0f));
-    if (ImGui::Button(valBuf, ImVec2(valW, 0.0f)))
+    if (ImGui::Button(valueText, ImVec2(valW, 0.0f)))
     {
-        openNumpad(label, value, minVal, maxVal, *value, format, onChanged);
+        action = StepperAction::OpenKeypad;
     }
     ImGui::PopStyleColor(3);
 
@@ -3249,10 +3256,7 @@ bool CADApp::drawNumericControl(const char* label, float* value, float step, flo
     ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
     if (ImGui::Button("+##inc", ImVec2(btnW, 0.0f)))
     {
-        *value += step;
-        if (*value > maxVal)
-            *value = maxVal;
-        changed = true;
+        action = StepperAction::Increment;
     }
     if (ImGui::IsItemActivated())
     {
@@ -3261,6 +3265,52 @@ bool CADApp::drawNumericControl(const char* label, float* value, float step, flo
     ImGui::PopItemFlag();
 
     ImGui::PopID();
+    return action;
+}
+
+bool CADApp::drawNumericControl(const char* label, float* value, float step, float minVal,
+                                float maxVal, const char* format, std::function<void()> onChanged)
+{
+    return drawNumericControl(label, FloatTarget([value]() { return value; }), step, minVal, maxVal,
+                              format, std::move(onChanged));
+}
+
+bool CADApp::drawNumericControl(const char* label, FloatTarget target, float step, float minVal,
+                                float maxVal, const char* format, std::function<void()> onChanged)
+{
+    float* value = target ? target() : nullptr;
+    if (!value)
+        return false;
+
+    char valBuf[32];
+    snprintf(valBuf, sizeof(valBuf), format, *value);
+
+    bool changed = false;
+    switch (drawStepperRow(label, valBuf))
+    {
+    case StepperAction::Decrement:
+        *value = std::max(*value - step, minVal);
+        changed = true;
+        break;
+    case StepperAction::Increment:
+        *value = std::min(*value + step, maxVal);
+        changed = true;
+        break;
+    case StepperAction::OpenKeypad:
+        openNumpad(label, *value, minVal, maxVal, *value, format,
+                   [target, onChanged](float v)
+                   {
+                       if (float* p = target())
+                       {
+                           *p = v;
+                           if (onChanged)
+                               onChanged();
+                       }
+                   });
+        break;
+    case StepperAction::None:
+        break;
+    }
 
     if (changed && onChanged)
     {
@@ -3269,9 +3319,65 @@ bool CADApp::drawNumericControl(const char* label, float* value, float step, flo
     return changed;
 }
 
-bool CADApp::drawVec3Control(const char* label, utils::math::Vec3f* vec, float step, float minVal,
+bool CADApp::drawIntControl(const char* label, int* value, int step, int minVal, int maxVal,
+                            std::function<void()> onChanged)
+{
+    return drawIntControl(label, IntTarget([value]() { return value; }), step, minVal, maxVal,
+                          std::move(onChanged));
+}
+
+bool CADApp::drawIntControl(const char* label, IntTarget target, int step, int minVal, int maxVal,
+                            std::function<void()> onChanged)
+{
+    int* value = target ? target() : nullptr;
+    if (!value)
+        return false;
+
+    char valBuf[32];
+    snprintf(valBuf, sizeof(valBuf), "%d", *value);
+
+    bool changed = false;
+    switch (drawStepperRow(label, valBuf))
+    {
+    case StepperAction::Decrement:
+        *value = std::max(*value - step, minVal);
+        changed = true;
+        break;
+    case StepperAction::Increment:
+        *value = std::min(*value + step, maxVal);
+        changed = true;
+        break;
+    case StepperAction::OpenKeypad:
+        openNumpad(label, static_cast<float>(*value), static_cast<float>(minVal),
+                   static_cast<float>(maxVal), static_cast<float>(*value), "%.0f",
+                   [target, onChanged](float v)
+                   {
+                       if (int* p = target())
+                       {
+                           *p = static_cast<int>(std::lround(v));
+                           if (onChanged)
+                               onChanged();
+                       }
+                   });
+        break;
+    case StepperAction::None:
+        break;
+    }
+
+    if (changed && onChanged)
+    {
+        onChanged();
+    }
+    return changed;
+}
+
+bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, float minVal,
                              float maxVal, float resetVal, std::function<void()> onChanged)
 {
+    utils::math::Vec3f* vec = target ? target() : nullptr;
+    if (!vec)
+        return false;
+
     bool changed = false;
     ImGui::PushID(label);
 
@@ -3292,19 +3398,21 @@ bool CADApp::drawVec3Control(const char* label, utils::math::Vec3f* vec, float s
         struct AxisInfo
         {
             const char* name;
-            float* val;
+            float utils::math::Vec3f::*field;
             ImVec4 col;
         };
         AxisInfo axes[3] = {
-            {"X", &vec->x, ImVec4(1.0f, 0.40f, 0.40f, 1.0f)},
-            {"Y", &vec->y, ImVec4(0.40f, 1.0f, 0.40f, 1.0f)},
-            {"Z", &vec->z, ImVec4(0.40f, 0.65f, 1.0f, 1.0f)},
+            {"X", &utils::math::Vec3f::x, ImVec4(1.0f, 0.40f, 0.40f, 1.0f)},
+            {"Y", &utils::math::Vec3f::y, ImVec4(0.40f, 1.0f, 0.40f, 1.0f)},
+            {"Z", &utils::math::Vec3f::z, ImVec4(0.40f, 0.65f, 1.0f, 1.0f)},
         };
 
         const char* fmt = (maxVal > 100.0f) ? "%.0f" : "%.2f";
 
         for (int i = 0; i < 3; ++i)
         {
+            float& axisVal = (*vec).*axes[i].field;
+
             ImGui::TableNextColumn();
             ImGui::PushID(axes[i].name);
 
@@ -3326,9 +3434,9 @@ bool CADApp::drawVec3Control(const char* label, utils::math::Vec3f* vec, float s
             ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
             if (ImGui::Button("-##dec", ImVec2(btnW, 0.0f)))
             {
-                *axes[i].val -= step;
-                if (*axes[i].val < minVal)
-                    *axes[i].val = minVal;
+                axisVal -= step;
+                if (axisVal < minVal)
+                    axisVal = minVal;
                 changed = true;
             }
             if (ImGui::IsItemActivated())
@@ -3341,15 +3449,23 @@ bool CADApp::drawVec3Control(const char* label, utils::math::Vec3f* vec, float s
 
             // [ val ] direct-type button
             char valBuf[32];
-            snprintf(valBuf, sizeof(valBuf), fmt, *axes[i].val);
+            snprintf(valBuf, sizeof(valBuf), fmt, axisVal);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.30f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.35f, 0.50f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.16f, 0.22f, 1.0f));
             if (ImGui::Button(valBuf, ImVec2(valW, 0.0f)))
             {
                 std::string fullTitle = std::string(label) + " " + axes[i].name;
-                openNumpad(fullTitle.c_str(), axes[i].val, minVal, maxVal, resetVal, fmt,
-                           onChanged);
+                openNumpad(fullTitle.c_str(), axisVal, minVal, maxVal, resetVal, fmt,
+                           [target, field = axes[i].field, onChanged](float v)
+                           {
+                               if (utils::math::Vec3f* p = target())
+                               {
+                                   (*p).*field = v;
+                                   if (onChanged)
+                                       onChanged();
+                               }
+                           });
             }
             ImGui::PopStyleColor(3);
 
@@ -3359,9 +3475,9 @@ bool CADApp::drawVec3Control(const char* label, utils::math::Vec3f* vec, float s
             ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
             if (ImGui::Button("+##inc", ImVec2(btnW, 0.0f)))
             {
-                *axes[i].val += step;
-                if (*axes[i].val > maxVal)
-                    *axes[i].val = maxVal;
+                axisVal += step;
+                if (axisVal > maxVal)
+                    axisVal = maxVal;
                 changed = true;
             }
             if (ImGui::IsItemActivated())
@@ -3898,8 +4014,8 @@ void CADApp::renderImGui()
                 m_showMenu = true;
             }
             ImGui::PopStyleColor(3);
-            ImGui::End();
         }
+        ImGui::End();
     }
     else
     {
@@ -4318,12 +4434,7 @@ void CADApp::renderImGui()
                 drawNumericControl("Bevel / Chamfer Width", &m_bevelWidth, 0.02f, 0.0f, 0.50f,
                                    "%.2f");
 
-                float bevelStepsF = static_cast<float>(m_bevelSegments);
-                if (drawNumericControl("Bevel Steps (1=Chamf, 2-5=Round)", &bevelStepsF, 1.0f, 1.0f,
-                                       5.0f, "%.0f"))
-                {
-                    m_bevelSegments = static_cast<int>(bevelStepsF);
-                }
+                drawIntControl("Bevel Steps (1=Chamf, 2-5=Round)", &m_bevelSegments, 1, 1, 5);
 
                 bool canExtrude = (m_sketchPoints.size() >= 3);
                 if (!canExtrude)
@@ -4344,11 +4455,7 @@ void CADApp::renderImGui()
                 drawNumericControl("Revolve Angle", &m_revolveAngle, 5.0f, 15.0f, 360.0f,
                                    "%.1f deg");
                 drawNumericControl("Radial Offset", &m_revolveOffset, 0.05f, 0.05f, 5.0f, "%.2f");
-                float revSegsF = static_cast<float>(m_revolveSegments);
-                if (drawNumericControl("Revolve Steps", &revSegsF, 2.0f, 8.0f, 72.0f, "%.0f"))
-                {
-                    m_revolveSegments = static_cast<int>(revSegsF);
-                }
+                drawIntControl("Revolve Steps", &m_revolveSegments, 2, 8, 72);
 
                 if (!canExtrude)
                 {
@@ -4368,23 +4475,22 @@ void CADApp::renderImGui()
             if (m_selectedIndex >= 0 && m_selectedIndex < static_cast<int>(m_objects.size()))
             {
                 auto& obj = m_objects[m_selectedIndex];
+                const size_t selIdx = static_cast<size_t>(m_selectedIndex);
 
                 if (ImGui::CollapsingHeader("Transform Inspector"))
                 {
-                    drawVec3Control("Position", &obj.position, 0.05f, -5.0f, 5.0f, 0.0f);
-                    drawVec3Control("Rotate (deg)", &obj.rotationDeg, 1.0f, -180.0f, 180.0f, 0.0f);
-                    drawVec3Control("Scale", &obj.scale, 0.05f, 0.05f, 10.0f, 1.0f);
+                    drawVec3Control("Position", objectTarget(selIdx, &SceneObject::position), 0.05f,
+                                    -5.0f, 5.0f, 0.0f);
+                    drawVec3Control("Rotate (deg)", objectTarget(selIdx, &SceneObject::rotationDeg),
+                                    1.0f, -180.0f, 180.0f, 0.0f);
+                    drawVec3Control("Scale", objectTarget(selIdx, &SceneObject::scale), 0.05f,
+                                    0.05f, 10.0f, 1.0f);
                 }
 
                 if (ImGui::CollapsingHeader("Parameters & CSG"))
                 {
                     bool changed = false;
-                    auto onGeomChanged = [this]()
-                    {
-                        if (m_selectedIndex >= 0 &&
-                            m_selectedIndex < static_cast<int>(m_objects.size()))
-                            rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
-                    };
+                    auto onGeomChanged = [this, selIdx]() { rebuildObjectGeometry(selIdx); };
 
                     if (obj.params.csgMode == -1)
                     {
@@ -4412,37 +4518,34 @@ void CADApp::renderImGui()
                             {
                                 ImGui::Text("Extruded Solid Part (%zu sketch points)",
                                             obj.sketchPoints.size());
-                                changed |=
-                                    drawNumericControl("Extrude Height", &obj.params.height, 0.05f,
-                                                       0.2f, 4.0f, "%.2f", onGeomChanged);
-                                changed |=
-                                    drawNumericControl("Bevel Width", &obj.params.bevelWidth, 0.02f,
-                                                       0.0f, 0.50f, "%.2f", onGeomChanged);
-                                float stepsF = static_cast<float>(obj.params.bevelSegments);
-                                if (drawNumericControl("Bevel Steps (1=Chamf, 2-5=Round)", &stepsF,
-                                                       1.0f, 1.0f, 5.0f, "%.0f", onGeomChanged))
-                                {
-                                    obj.params.bevelSegments = static_cast<int>(stepsF);
-                                    changed = true;
-                                }
+                                changed |= drawNumericControl(
+                                    "Extrude Height", paramTarget(selIdx, &PrimitiveParams::height),
+                                    0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
+                                changed |= drawNumericControl(
+                                    "Bevel Width",
+                                    paramTarget(selIdx, &PrimitiveParams::bevelWidth), 0.02f, 0.0f,
+                                    0.50f, "%.2f", onGeomChanged);
+                                changed |= drawIntControl(
+                                    "Bevel Steps (1=Chamf, 2-5=Round)",
+                                    paramTarget(selIdx, &PrimitiveParams::bevelSegments), 1, 1, 5,
+                                    onGeomChanged);
                             }
                             else if (obj.primitiveType == PrimitiveType::Revolve)
                             {
                                 ImGui::Text("Revolved Lathe Part (%zu sketch points)",
                                             obj.sketchPoints.size());
-                                changed |= drawNumericControl("Revolve Angle",
-                                                              &obj.params.revolveAngle, 5.0f, 15.0f,
-                                                              360.0f, "%.1f deg", onGeomChanged);
-                                changed |=
-                                    drawNumericControl("Radial Offset", &obj.params.revolveOffset,
-                                                       0.05f, 0.05f, 5.0f, "%.2f", onGeomChanged);
-                                float rSegsF = static_cast<float>(obj.params.revolveSegments);
-                                if (drawNumericControl("Revolve Steps", &rSegsF, 2.0f, 8.0f, 72.0f,
-                                                       "%.0f", onGeomChanged))
-                                {
-                                    obj.params.revolveSegments = static_cast<int>(rSegsF);
-                                    changed = true;
-                                }
+                                changed |= drawNumericControl(
+                                    "Revolve Angle",
+                                    paramTarget(selIdx, &PrimitiveParams::revolveAngle), 5.0f,
+                                    15.0f, 360.0f, "%.1f deg", onGeomChanged);
+                                changed |= drawNumericControl(
+                                    "Radial Offset",
+                                    paramTarget(selIdx, &PrimitiveParams::revolveOffset), 0.05f,
+                                    0.05f, 5.0f, "%.2f", onGeomChanged);
+                                changed |= drawIntControl(
+                                    "Revolve Steps",
+                                    paramTarget(selIdx, &PrimitiveParams::revolveSegments), 2, 8,
+                                    72, onGeomChanged);
                             }
                             else
                             {
@@ -4476,116 +4579,109 @@ void CADApp::renderImGui()
                         // Parametric Steppers with direct numpad
                         if (obj.primitiveType == PrimitiveType::Box || obj.params.csgMode > 0)
                         {
-                            changed |= drawNumericControl("Width", &obj.params.width, 0.05f, 0.2f,
-                                                          4.0f, "%.2f", onGeomChanged);
-                            changed |= drawNumericControl("Height", &obj.params.height, 0.05f, 0.2f,
-                                                          4.0f, "%.2f", onGeomChanged);
-                            changed |= drawNumericControl("Depth", &obj.params.depth, 0.05f, 0.2f,
-                                                          4.0f, "%.2f", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Width", paramTarget(selIdx, &PrimitiveParams::width), 0.05f, 0.2f,
+                                4.0f, "%.2f", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Height", paramTarget(selIdx, &PrimitiveParams::height), 0.05f,
+                                0.2f, 4.0f, "%.2f", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Depth", paramTarget(selIdx, &PrimitiveParams::depth), 0.05f, 0.2f,
+                                4.0f, "%.2f", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::Cylinder ||
                             obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
                         {
-                            changed |= drawNumericControl("Radius", &obj.params.radius, 0.05f, 0.1f,
-                                                          2.0f, "%.2f", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Radius", paramTarget(selIdx, &PrimitiveParams::radius), 0.05f,
+                                0.1f, 2.0f, "%.2f", onGeomChanged);
                         }
                         if (obj.params.csgMode == 1 || obj.params.csgMode == 4)
                         {
-                            changed |=
-                                drawNumericControl("Hole Radius", &obj.params.holeRadius, 0.02f,
-                                                   0.05f, 1.8f, "%.2f", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Hole Radius", paramTarget(selIdx, &PrimitiveParams::holeRadius),
+                                0.02f, 0.05f, 1.8f, "%.2f", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::Cylinder ||
                             obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
                         {
-                            float segs = static_cast<float>(obj.params.segments);
-                            if (drawNumericControl("Segments", &segs, 2.0f, 8.0f, 64.0f, "%.0f",
-                                                   [&obj, &segs, onGeomChanged]()
-                                                   {
-                                                       obj.params.segments = static_cast<int>(segs);
-                                                       onGeomChanged();
-                                                   }))
-                            {
-                                obj.params.segments = static_cast<int>(segs);
-                                changed = true;
-                            }
+                            changed |= drawIntControl(
+                                "Segments", paramTarget(selIdx, &PrimitiveParams::segments), 2, 8,
+                                64, onGeomChanged);
                         }
 
                         if (obj.primitiveType == PrimitiveType::ArchWall ||
                             obj.primitiveType == PrimitiveType::ArchDoor ||
                             obj.primitiveType == PrimitiveType::ArchWindow)
                         {
-                            changed |=
-                                drawNumericControl("Wall Length", &obj.params.wallLength, 0.10f,
-                                                   0.5f, 50.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Wall Thickness", &obj.params.wallThickness,
-                                                   0.025f, 0.05f, 2.0f, "%.3f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Wall Height", &obj.params.wallHeight, 0.10f,
-                                                   1.0f, 20.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Wall Length", paramTarget(selIdx, &PrimitiveParams::wallLength),
+                                0.10f, 0.5f, 50.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Wall Thickness",
+                                paramTarget(selIdx, &PrimitiveParams::wallThickness), 0.025f, 0.05f,
+                                2.0f, "%.3f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Wall Height", paramTarget(selIdx, &PrimitiveParams::wallHeight),
+                                0.10f, 1.0f, 20.0f, "%.2f m", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::ArchDoor)
                         {
-                            changed |=
-                                drawNumericControl("Door Width", &obj.params.doorWidth, 0.05f, 0.6f,
-                                                   3.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Door Height", &obj.params.doorHeight, 0.05f,
-                                                   1.5f, 4.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Door Swing Angle", &obj.params.doorSwingAngle,
-                                                   5.0f, 0.0f, 180.0f, "%.0f deg", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Door Width", paramTarget(selIdx, &PrimitiveParams::doorWidth),
+                                0.05f, 0.6f, 3.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Door Height", paramTarget(selIdx, &PrimitiveParams::doorHeight),
+                                0.05f, 1.5f, 4.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Door Swing Angle",
+                                paramTarget(selIdx, &PrimitiveParams::doorSwingAngle), 5.0f, 0.0f,
+                                180.0f, "%.0f deg", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::ArchWindow)
                         {
-                            changed |=
-                                drawNumericControl("Window Width", &obj.params.windowWidth, 0.05f,
-                                                   0.4f, 4.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Window Height", &obj.params.windowHeight, 0.05f,
-                                                   0.4f, 3.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Sill Height", &obj.params.windowSillHeight,
-                                                   0.05f, 0.2f, 2.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Window Width", paramTarget(selIdx, &PrimitiveParams::windowWidth),
+                                0.05f, 0.4f, 4.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Window Height",
+                                paramTarget(selIdx, &PrimitiveParams::windowHeight), 0.05f, 0.4f,
+                                3.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Sill Height",
+                                paramTarget(selIdx, &PrimitiveParams::windowSillHeight), 0.05f,
+                                0.2f, 2.0f, "%.2f m", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::ArchStair)
                         {
-                            float steps = static_cast<float>(obj.params.stairSteps);
-                            if (drawNumericControl("Step Count", &steps, 1.0f, 2.0f, 40.0f, "%.0f",
-                                                   [&obj, &steps, onGeomChanged]()
-                                                   {
-                                                       obj.params.stairSteps =
-                                                           static_cast<int>(steps);
-                                                       onGeomChanged();
-                                                   }))
-                            {
-                                obj.params.stairSteps = static_cast<int>(steps);
-                                changed = true;
-                            }
-                            changed |=
-                                drawNumericControl("Total Rise", &obj.params.stairRise, 0.10f, 0.5f,
-                                                   10.0f, "%.2f m", onGeomChanged);
-                            changed |= drawNumericControl("Total Run", &obj.params.stairRun, 0.10f,
-                                                          0.5f, 15.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Stair Width", &obj.params.stairWidth, 0.05f,
-                                                   0.6f, 5.0f, "%.2f m", onGeomChanged);
+                            changed |= drawIntControl(
+                                "Step Count", paramTarget(selIdx, &PrimitiveParams::stairSteps), 1,
+                                2, 40, onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Total Rise", paramTarget(selIdx, &PrimitiveParams::stairRise),
+                                0.10f, 0.5f, 10.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Total Run", paramTarget(selIdx, &PrimitiveParams::stairRun), 0.10f,
+                                0.5f, 15.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Stair Width", paramTarget(selIdx, &PrimitiveParams::stairWidth),
+                                0.05f, 0.6f, 5.0f, "%.2f m", onGeomChanged);
                         }
                         if (obj.primitiveType == PrimitiveType::ArchRoof)
                         {
-                            changed |=
-                                drawNumericControl("Roof Width", &obj.params.roofWidth, 0.10f, 1.0f,
-                                                   30.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Roof Length", &obj.params.roofLength, 0.10f,
-                                                   1.0f, 50.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Ridge Height", &obj.params.roofRidgeHeight,
-                                                   0.05f, 0.2f, 10.0f, "%.2f m", onGeomChanged);
-                            changed |=
-                                drawNumericControl("Overhang", &obj.params.roofOverhang, 0.05f,
-                                                   0.0f, 2.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Roof Width", paramTarget(selIdx, &PrimitiveParams::roofWidth),
+                                0.10f, 1.0f, 30.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Roof Length", paramTarget(selIdx, &PrimitiveParams::roofLength),
+                                0.10f, 1.0f, 50.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Ridge Height",
+                                paramTarget(selIdx, &PrimitiveParams::roofRidgeHeight), 0.05f, 0.2f,
+                                10.0f, "%.2f m", onGeomChanged);
+                            changed |= drawNumericControl(
+                                "Overhang", paramTarget(selIdx, &PrimitiveParams::roofOverhang),
+                                0.05f, 0.0f, 2.0f, "%.2f m", onGeomChanged);
                         }
                     }
 
@@ -4738,14 +4834,35 @@ void CADApp::renderImGui()
                         }
                     };
 
-                    if (drawNumericControl("Metallic", pMetallic, 0.05f, 0.0f, 1.0f, "%.2f",
-                                           onMatChanged))
+                    // Same surface-vs-object choice as pMetallic/pRoughness, resolved at apply time
+                    auto materialTarget = [this, selIdx, targetSurfaceId](
+                                              float SurfaceMaterial::*surfField,
+                                              float SceneObject::*objField) -> FloatTarget
+                    {
+                        return [this, selIdx, targetSurfaceId, surfField, objField]() -> float*
+                        {
+                            if (selIdx >= m_objects.size())
+                                return nullptr;
+                            auto& o = m_objects[selIdx];
+                            if (targetSurfaceId >= 0 &&
+                                targetSurfaceId < static_cast<int>(o.surfaceMaterials.size()))
+                                return &(o.surfaceMaterials[targetSurfaceId].*surfField);
+                            return &(o.*objField);
+                        };
+                    };
+
+                    if (drawNumericControl(
+                            "Metallic",
+                            materialTarget(&SurfaceMaterial::metallic, &SceneObject::metallic),
+                            0.05f, 0.0f, 1.0f, "%.2f", onMatChanged))
                     {
                         onMatChanged();
                     }
 
-                    if (drawNumericControl("Roughness", pRoughness, 0.05f, 0.04f, 1.0f, "%.2f",
-                                           onMatChanged))
+                    if (drawNumericControl(
+                            "Roughness",
+                            materialTarget(&SurfaceMaterial::roughness, &SceneObject::roughness),
+                            0.05f, 0.04f, 1.0f, "%.2f", onMatChanged))
                     {
                         onMatChanged();
                     }

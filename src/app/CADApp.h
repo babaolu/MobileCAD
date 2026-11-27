@@ -612,14 +612,39 @@ class CADApp
     void renderImGui();
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
 
-    // Direct Numeric & Keypad helpers
+    // Direct Numeric & Keypad helpers.
+    // The keypad applies its value frames after the control was drawn, so controls bound to
+    // SceneObject fields take a target that re-resolves m_objects[index] at apply time instead
+    // of a raw pointer into the vector. The float*/int* overloads are for CADApp members only.
+    using FloatTarget = std::function<float*()>;
+    using IntTarget = std::function<int*()>;
+    using Vec3Target = std::function<utils::math::Vec3f*()>;
+    FloatTarget paramTarget(size_t objIndex, float PrimitiveParams::*field);
+    IntTarget paramTarget(size_t objIndex, int PrimitiveParams::*field);
+    Vec3Target objectTarget(size_t objIndex, utils::math::Vec3f SceneObject::*field);
+
+    enum class StepperAction
+    {
+        None,
+        Decrement,
+        Increment,
+        OpenKeypad
+    };
+    StepperAction drawStepperRow(const char* label, const char* valueText);
     bool drawNumericControl(const char* label, float* value, float step, float minVal, float maxVal,
                             const char* format = "%.2f", std::function<void()> onChanged = nullptr);
-    bool drawVec3Control(const char* label, utils::math::Vec3f* vec, float step, float minVal,
+    bool drawNumericControl(const char* label, FloatTarget target, float step, float minVal,
+                            float maxVal, const char* format = "%.2f",
+                            std::function<void()> onChanged = nullptr);
+    bool drawIntControl(const char* label, int* value, int step, int minVal, int maxVal,
+                        std::function<void()> onChanged = nullptr);
+    bool drawIntControl(const char* label, IntTarget target, int step, int minVal, int maxVal,
+                        std::function<void()> onChanged = nullptr);
+    bool drawVec3Control(const char* label, Vec3Target target, float step, float minVal,
                          float maxVal, float resetVal = 0.0f,
                          std::function<void()> onChanged = nullptr);
-    void openNumpad(const char* title, float* target, float minVal, float maxVal, float defaultVal,
-                    const char* format = "%.2f", std::function<void()> onChanged = nullptr);
+    void openNumpad(const char* title, float initialValue, float minVal, float maxVal,
+                    float defaultVal, const char* format, std::function<void(float)> apply);
     void renderNumpadPopup();
     void renderCompassGizmo();
     void renderHelpWindow();
@@ -629,11 +654,10 @@ class CADApp
     {
         std::string title;
         std::string inputBuffer;
-        float* targetValue{nullptr};
         float minVal{-1e9f};
         float maxVal{1e9f};
         float defaultVal{0.0f};
-        std::function<void()> onChanged;
+        std::function<void(float)> apply;  // must not capture stack or m_objects addresses
     };
     NumpadState m_numpad;
     bool m_numpadNeedOpen{false};
