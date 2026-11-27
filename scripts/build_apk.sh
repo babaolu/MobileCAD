@@ -11,6 +11,8 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-/data/data/com.termux/files/home/an
 BUILD_TOOLS_DIR="${BUILD_TOOLS_DIR:-/data/data/com.termux/files/home/android-sdk/build-tools/34.0.0}"
 D8="${BUILD_TOOLS_DIR}/d8"
 TOOLCHAIN="${TOOLCHAIN:-$HOME/AI/arm64-ndk/arm64-android.toolchain.cmake}"
+# Debug signing key: must be the same file on every machine (see AGENTS.md "Signing")
+KEYSTORE="${MOBILECAD_KEYSTORE:-${ROOT_DIR}/debug.keystore}"
 
 if [ ! -f "${ANDROID_JAR}" ]; then
     echo "ERROR: ANDROID_JAR not found at ${ANDROID_JAR}" >&2
@@ -26,17 +28,9 @@ echo "Project Root: ${ROOT_DIR}"
 echo "Android JAR:  ${ANDROID_JAR}"
 echo "Android NDK:  ${ANDROID_NDK_HOME}"
 
-# Ensure external/imgui exists
-if [ ! -d "${ROOT_DIR}/external/imgui" ]; then
-    echo "--- Cloning Dear ImGui into external/imgui ---"
-    git clone --depth 1 -b docking https://github.com/ocornut/imgui.git "${ROOT_DIR}/external/imgui"
-fi
-
-# Ensure external/manifold exists
-if [ ! -d "${ROOT_DIR}/external/manifold" ]; then
-    echo "--- Cloning Manifold into external/manifold ---"
-    git clone --depth 1 https://github.com/elalish/manifold.git "${ROOT_DIR}/external/manifold"
-fi
+# Fetch pinned external dependencies (versions in scripts/deps.lock)
+echo "--- Fetching pinned dependencies ---"
+"${SCRIPT_DIR}/fetch_deps.sh"
 
 # 2. Compile Shaders
 
@@ -118,15 +112,15 @@ else
 fi
 
 # Ensure debug keystore exists
-if [ ! -f "debug.keystore" ]; then
-    echo "--- Creating debug.keystore ---"
-    keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey \
+if [ ! -f "${KEYSTORE}" ]; then
+    echo "--- Creating ${KEYSTORE} ---"
+    keytool -genkey -v -keystore "${KEYSTORE}" -storepass android -alias androiddebugkey \
       -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
       -dname "CN=Android Debug,O=Android,C=US"
 fi
 
 echo "--- Signing APK ---"
-apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
+apksigner sign --ks "${KEYSTORE}" --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey mobilecad-aligned.apk
 apksigner verify mobilecad-aligned.apk
 

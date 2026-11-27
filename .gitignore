@@ -39,8 +39,7 @@ debug.keystore
 # Staging ephemeral directory
 staging/
 
-# External third-party dependencies (auto-fetched by build scripts)
-external/imgui/
-external/manifold/
+# External third-party dependencies (pinned in scripts/deps.lock, fetched by scripts/fetch_deps.sh)
+external/
 
 

@@ -44,17 +44,7 @@ jobs:
           fi
 
       - name: Clone External Dependencies (Dear ImGui & Manifold)
-        run: |
-          mkdir -p external
-          if [ ! -d "external/imgui" ]; then
-            git clone --depth 1 -b docking https://github.com/ocornut/imgui.git external/imgui
-          fi
-          if [ ! -d "external/manifold" ]; then
-            git clone --depth 1 https://github.com/elalish/manifold.git external/manifold
-          fi
-          if [ ! -d "external/vulkan-headers" ]; then
-            git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git external/vulkan-headers
-          fi
+        run: bash scripts/fetch_deps.sh
 
       - name: Build Native Library (16 KB Aligned libmobilecad.so)
         run: |

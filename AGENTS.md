@@ -20,6 +20,16 @@ The entire build, 16 KB ELF alignment, packaging, signing, and auto-installation
 ./scripts/build_apk.sh
 ```
 
+## Dependencies
+
+Dear ImGui, Manifold and Vulkan-Headers are pinned to exact commits in `scripts/deps.lock` and fetched into `external/` (gitignored) by `scripts/fetch_deps.sh`. `build_apk.sh` and the release workflow both run it; it is idempotent and refuses to touch a checkout with local edits. Never `git clone` a branch tip into `external/` — Manifold's latest API does not compile with this code.
+
+To bump a dependency: change its SHA (and version comment) in `scripts/deps.lock`, run `./scripts/fetch_deps.sh`, build, then run the on-device checks before committing.
+
+## Signing
+
+The laptop's `debug.keystore` (gitignored, never commit it) is the canonical debug key. Termux must sign with a copy of it (`MOBILECAD_KEYSTORE=/path/to/debug.keystore ./scripts/build_apk.sh`, or place it at the repo root). An APK signed with a different key makes `adb install -r` fail with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, and the only way past that is an uninstall, which wipes the app's internal data — including `files/autosave.mcad`.
+
 ## Manual Build & Package Sequence (for reference)
 
 Run all from project root inside Termux.

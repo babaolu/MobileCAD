@@ -1,0 +1,15 @@
+# Pinned third-party dependencies, fetched into external/<name> by scripts/fetch_deps.sh.
+# Sourceable by bash. To bump one: change its SHA (and the version comment), run
+# scripts/fetch_deps.sh, build, and run the on-device checks (see AGENTS.md).
+
+# Dear ImGui 1.93.1-docking
+IMGUI_URL=https://github.com/ocornut/imgui.git
+IMGUI_SHA=144727fad6ded3055d388dadc4072c9c25ee1891
+
+# Manifold v3.5.5 (newer versions change the CircularQuality API used by this code)
+MANIFOLD_URL=https://github.com/elalish/manifold.git
+MANIFOLD_SHA=32271a1a999ce721ffaf5ab10e9746ceeb696547
+
+# Vulkan-Headers v1.4.369 (NDK r26/r27 headers lack VK_API_VERSION_1_4)
+VULKAN_HEADERS_URL=https://github.com/KhronosGroup/Vulkan-Headers.git
+VULKAN_HEADERS_SHA=d277a0a3cda9c682708c93279f0c72cd6b0ae3f3
