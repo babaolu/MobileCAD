@@ -16,7 +16,9 @@ class SceneSerializer
 {
    public:
     static constexpr uint32_t MCAD_MAGIC = 0x4441434D;  // 'M', 'C', 'A', 'D'
-    static constexpr uint32_t MCAD_VERSION = 2;
+    static constexpr uint32_t MCAD_VERSION = 3;
+    static constexpr uint32_t kMaxStringLen = 4096;
+    static constexpr uint32_t kMaxSurfaceMaterials = 4096;
 
     template <typename SceneObjectType>
     static bool saveWorkspace(const std::string& filepath,
@@ -148,9 +150,49 @@ class SceneSerializer
                 file.write(reinterpret_cast<const char*>(obj.cpuIndices.data()),
                            idxCount * sizeof(uint32_t));
             }
+
+            // Architectural BIM params (MCAD_VERSION >= 3)
+            const auto& prm = obj.params;
+            writePod(file, prm.wallLength);
+            writePod(file, prm.wallThickness);
+            writePod(file, prm.wallHeight);
+            writePod(file, prm.doorWidth);
+            writePod(file, prm.doorHeight);
+            writePod(file, prm.doorSwingAngle);
+            writePod(file, prm.windowWidth);
+            writePod(file, prm.windowHeight);
+            writePod(file, prm.windowSillHeight);
+            writePod(file, static_cast<int32_t>(prm.stairSteps));
+            writePod(file, prm.stairRise);
+            writePod(file, prm.stairRun);
+            writePod(file, prm.stairWidth);
+            writePod(file, prm.roofWidth);
+            writePod(file, prm.roofLength);
+            writePod(file, prm.roofRidgeHeight);
+            writePod(file, prm.roofOverhang);
+            writeString(file, prm.bimLayer);
+
+            // Per-surface materials (MCAD_VERSION >= 3)
+            writePod(file, static_cast<uint32_t>(obj.surfaceMaterials.size()));
+            for (const auto& sm : obj.surfaceMaterials)
+            {
+                writePod(file, sm.color.x);
+                writePod(file, sm.color.y);
+                writePod(file, sm.color.z);
+                writePod(file, sm.metallic);
+                writePod(file, sm.roughness);
+                writePod(file, static_cast<int32_t>(sm.preset));
+            }
+            writePod(file, static_cast<int32_t>(obj.selectedSurfaceId));
         }
 
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                                "SceneSerializer: Write error while saving %s", filepath.c_str());
+            return false;
+        }
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "SceneSerializer: Saved %u objects to %s", objCount, filepath.c_str());
         return true;
@@ -172,7 +214,7 @@ class SceneSerializer
         file.read(reinterpret_cast<char*>(&magic), sizeof(magic));
         file.read(reinterpret_cast<char*>(&version), sizeof(version));
 
-        if (magic != MCAD_MAGIC || (version != 1 && version != MCAD_VERSION))
+        if (!file || magic != MCAD_MAGIC || version < 1 || version > MCAD_VERSION)
         {
             __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
                                 "SceneSerializer: Invalid MCAD file (magic=0x%08X ver=%u)", magic,
@@ -181,7 +223,10 @@ class SceneSerializer
         }
 
         uint32_t objCount = 0;
-        file.read(reinterpret_cast<char*>(&objCount), sizeof(objCount));
+        if (!readPod(file, objCount))
+        {
+            return failTruncated(filepath);
+        }
 
         std::vector<SceneObjectType> loadedObjects;
         loadedObjects.reserve(objCount);
@@ -193,7 +238,11 @@ class SceneSerializer
             // Name
             uint32_t nameLen = 0;
             file.read(reinterpret_cast<char*>(&nameLen), sizeof(nameLen));
-            if (nameLen > 0 && nameLen < 4096)
+            if (!file || nameLen >= kMaxStringLen)
+            {
+                return failTruncated(filepath);
+            }
+            if (nameLen > 0)
             {
                 obj.name.resize(nameLen);
                 file.read(&obj.name[0], nameLen);
@@ -277,7 +326,11 @@ class SceneSerializer
             // Sketch points
             uint32_t spCount = 0;
             file.read(reinterpret_cast<char*>(&spCount), sizeof(spCount));
-            if (spCount > 0 && spCount < 1000000)
+            if (!file || spCount >= 1000000)
+            {
+                return failTruncated(filepath);
+            }
+            if (spCount > 0)
             {
                 obj.sketchPoints.resize(spCount);
                 for (size_t s = 0; s < spCount; ++s)
@@ -291,7 +344,11 @@ class SceneSerializer
             // CPU Vertices
             uint32_t vCount = 0;
             file.read(reinterpret_cast<char*>(&vCount), sizeof(vCount));
-            if (vCount > 0 && vCount < 5000000)
+            if (!file || vCount >= 5000000)
+            {
+                return failTruncated(filepath);
+            }
+            if (vCount > 0)
             {
                 obj.cpuVertices.resize(vCount);
                 file.read(reinterpret_cast<char*>(obj.cpuVertices.data()),
@@ -301,13 +358,65 @@ class SceneSerializer
             // CPU Indices
             uint32_t idxCount = 0;
             file.read(reinterpret_cast<char*>(&idxCount), sizeof(idxCount));
-            if (idxCount > 0 && idxCount < 15000000)
+            if (!file || idxCount >= 15000000)
+            {
+                return failTruncated(filepath);
+            }
+            if (idxCount > 0)
             {
                 obj.cpuIndices.resize(idxCount);
                 file.read(reinterpret_cast<char*>(obj.cpuIndices.data()),
                           idxCount * sizeof(uint32_t));
             }
 
+            // Architectural BIM params + per-surface materials (MCAD_VERSION >= 3).
+            // v1/v2 files keep the PrimitiveParams defaults.
+            if (version >= 3)
+            {
+                auto& prm = obj.params;
+                int32_t stairSteps = 0;
+                uint32_t smCount = 0;
+                bool ok = readPod(file, prm.wallLength) && readPod(file, prm.wallThickness) &&
+                          readPod(file, prm.wallHeight) && readPod(file, prm.doorWidth) &&
+                          readPod(file, prm.doorHeight) && readPod(file, prm.doorSwingAngle) &&
+                          readPod(file, prm.windowWidth) && readPod(file, prm.windowHeight) &&
+                          readPod(file, prm.windowSillHeight) && readPod(file, stairSteps) &&
+                          readPod(file, prm.stairRise) && readPod(file, prm.stairRun) &&
+                          readPod(file, prm.stairWidth) && readPod(file, prm.roofWidth) &&
+                          readPod(file, prm.roofLength) && readPod(file, prm.roofRidgeHeight) &&
+                          readPod(file, prm.roofOverhang) && readString(file, prm.bimLayer) &&
+                          readPod(file, smCount) && smCount <= kMaxSurfaceMaterials;
+                if (!ok)
+                {
+                    return failTruncated(filepath);
+                }
+                prm.stairSteps = static_cast<int>(stairSteps);
+
+                obj.surfaceMaterials.resize(smCount);
+                for (auto& sm : obj.surfaceMaterials)
+                {
+                    int32_t preset = 0;
+                    if (!(readPod(file, sm.color.x) && readPod(file, sm.color.y) &&
+                          readPod(file, sm.color.z) && readPod(file, sm.metallic) &&
+                          readPod(file, sm.roughness) && readPod(file, preset)))
+                    {
+                        return failTruncated(filepath);
+                    }
+                    sm.preset = static_cast<int>(preset);
+                }
+
+                int32_t selectedSurfaceId = -1;
+                if (!readPod(file, selectedSurfaceId))
+                {
+                    return failTruncated(filepath);
+                }
+                obj.selectedSurfaceId = static_cast<int>(selectedSurfaceId);
+            }
+
+            if (!file)
+            {
+                return failTruncated(filepath);
+            }
             loadedObjects.push_back(std::move(obj));
         }
 
@@ -317,6 +426,46 @@ class SceneSerializer
                             "SceneSerializer: Loaded %u objects from %s", objCount,
                             filepath.c_str());
         return true;
+    }
+
+   private:
+    template <typename T>
+    static void writePod(std::ostream& os, const T& value)
+    {
+        os.write(reinterpret_cast<const char*>(&value), sizeof(T));
+    }
+
+    template <typename T>
+    static bool readPod(std::istream& is, T& value)
+    {
+        is.read(reinterpret_cast<char*>(&value), sizeof(T));
+        return static_cast<bool>(is);
+    }
+
+    static void writeString(std::ostream& os, const std::string& str)
+    {
+        uint32_t len = static_cast<uint32_t>(str.size());
+        writePod(os, len);
+        if (len > 0)
+            os.write(str.data(), len);
+    }
+
+    static bool readString(std::istream& is, std::string& str)
+    {
+        uint32_t len = 0;
+        if (!readPod(is, len) || len >= kMaxStringLen)
+            return false;
+        str.resize(len);
+        if (len > 0)
+            is.read(&str[0], len);
+        return static_cast<bool>(is);
+    }
+
+    static bool failTruncated(const std::string& filepath)
+    {
+        __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                            "SceneSerializer: Truncated or corrupt MCAD file %s", filepath.c_str());
+        return false;
     }
 };
 

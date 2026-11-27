@@ -1710,6 +1710,20 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
     for (size_t i = 0; i < m_objects.size(); ++i)
     {
         rebuildObjectGeometry(i);
+
+        // rebuildObjectGeometry() keeps the loaded surfaceMaterials and re-applies those with a
+        // preset > 0; preset 0 entries (default colour, custom metallic/roughness) need the
+        // applySurfaceMaterial() path.
+        auto& obj = m_objects[i];
+        obj.ensureSurfaceMaterials();
+        for (size_t sid = 0; sid < obj.surfaceMaterials.size(); ++sid)
+        {
+            if (obj.surfaceMaterials[sid].preset == 0)
+            {
+                SurfaceMaterial sm = obj.surfaceMaterials[sid];
+                applySurfaceMaterial(obj, static_cast<int>(sid), sm);
+            }
+        }
     }
 
     std::string stem = std::filesystem::path(filepath).stem().string();
