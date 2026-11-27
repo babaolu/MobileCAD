@@ -4,7 +4,10 @@
 #include <android/log.h>
 
 #include <array>
+#include <cerrno>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <stdexcept>
 
 #include "imgui.h"
@@ -2152,6 +2155,141 @@ void CADApp::redo()
     restoreState(next);
     LOGI("Redo executed. History stack: %zu undo, %zu redo", m_undoStack.size(),
          m_redoStack.size());
+}
+
+SessionState CADApp::exportSession() const
+{
+    SessionState s;
+    s.scene = captureCurrentState();
+    s.undoStack = m_undoStack;
+    s.redoStack = m_redoStack;
+    s.selectedIndex = m_selectedIndex;
+    s.camera = m_camera;
+
+    s.sketchPoints = m_sketchPoints;
+    s.sketchMode = m_sketchMode;
+    s.sketchTool = m_sketchTool;
+    s.sketchDimX = m_sketchDimX;
+    s.sketchDimZ = m_sketchDimZ;
+    s.sketchSegments = m_sketchSegments;
+    s.extrudeHeight = m_extrudeHeight;
+    s.bevelWidth = m_bevelWidth;
+    s.bevelSegments = m_bevelSegments;
+    s.revolveAngle = m_revolveAngle;
+    s.revolveSegments = m_revolveSegments;
+    s.revolveOffset = m_revolveOffset;
+    s.snapToGrid = m_snapToGrid;
+
+    s.wallChainPoints = m_wallChainPoints;
+    s.archWallDrawMode = m_archWallDrawMode;
+    s.archWallThickness = m_archWallThickness;
+    s.archWallHeight = m_archWallHeight;
+    s.archBlueprintMode = m_archBlueprintMode;
+
+    s.measureMode = m_measureMode;
+    s.measureSnapVertex = m_measureSnapVertex;
+    s.measurePointCount = m_measurePointCount;
+    s.measurePtA = m_measurePtA;
+    s.measurePtB = m_measurePtB;
+
+    s.customFileName = m_customFileName;
+    s.showMenu = m_showMenu;
+    s.fullWidth = m_fullWidth;
+    s.showGrid = m_showGrid;
+    s.showSolid = m_showSolid;
+    s.showWireframe = m_showWireframe;
+    s.vsync = m_vsync;
+    return s;
+}
+
+void CADApp::importSession(const SessionState& s)
+{
+    if (!m_initialized)
+        return;
+
+    // restoreState() recreates MeshBuffers from the snapshot's CPU data
+    restoreState(s.scene);
+    m_undoStack = s.undoStack;
+    m_redoStack = s.redoStack;
+    m_selectedIndex = s.selectedIndex;
+    if (m_selectedIndex >= static_cast<int>(m_objects.size()))
+    {
+        m_selectedIndex = m_objects.empty() ? -1 : static_cast<int>(m_objects.size() - 1);
+    }
+    m_camera = s.camera;
+
+    m_sketchPoints = s.sketchPoints;
+    m_sketchMode = s.sketchMode;
+    m_sketchTool = s.sketchTool;
+    m_sketchDimX = s.sketchDimX;
+    m_sketchDimZ = s.sketchDimZ;
+    m_sketchSegments = s.sketchSegments;
+    m_extrudeHeight = s.extrudeHeight;
+    m_bevelWidth = s.bevelWidth;
+    m_bevelSegments = s.bevelSegments;
+    m_revolveAngle = s.revolveAngle;
+    m_revolveSegments = s.revolveSegments;
+    m_revolveOffset = s.revolveOffset;
+    m_snapToGrid = s.snapToGrid;
+
+    m_wallChainPoints = s.wallChainPoints;
+    m_archWallDrawMode = s.archWallDrawMode;
+    m_archWallThickness = s.archWallThickness;
+    m_archWallHeight = s.archWallHeight;
+    m_archBlueprintMode = s.archBlueprintMode;
+
+    m_measureMode = s.measureMode;
+    m_measureSnapVertex = s.measureSnapVertex;
+    m_measurePointCount = s.measurePointCount;
+    m_measurePtA = s.measurePtA;
+    m_measurePtB = s.measurePtB;
+
+    setCustomFileName(s.customFileName.c_str());
+    m_showMenu = s.showMenu;
+    m_fullWidth = s.fullWidth;
+    m_showGrid = s.showGrid;
+    m_showSolid = s.showSolid;
+    m_showWireframe = s.showWireframe;
+    setVsync(s.vsync);  // flags a swapchain rebuild if it differs from the init default
+
+    if (!m_sketchPoints.empty())
+    {
+        rebuildSketchMesh();
+    }
+}
+
+bool CADApp::autosave(const std::string& path)
+{
+    try
+    {
+        // An empty scene is written as a 0-part file (not skipped) so a relaunch restores the
+        // empty scene instead of the default Part_1 or a stale autosave.
+        const std::string tmpPath = path + ".tmp";
+        if (!io::SceneSerializer::saveWorkspace(tmpPath, m_objects))
+        {
+            LOGE("Autosave failed: cannot write %s", tmpPath.c_str());
+            std::remove(tmpPath.c_str());
+            return false;
+        }
+        if (std::rename(tmpPath.c_str(), path.c_str()) != 0)
+        {
+            LOGE("Autosave failed: rename %s -> %s: %s", tmpPath.c_str(), path.c_str(),
+                 strerror(errno));
+            std::remove(tmpPath.c_str());
+            return false;
+        }
+        LOGI("Autosaved %zu parts -> %s", m_objects.size(), path.c_str());
+        return true;
+    }
+    catch (const std::exception& e)
+    {
+        LOGE("Autosave failed: %s", e.what());
+    }
+    catch (...)
+    {
+        LOGE("Autosave failed: unknown exception");
+    }
+    return false;
 }
 
 void CADApp::renderCaliperOverlay()

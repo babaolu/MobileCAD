@@ -314,6 +314,51 @@ struct HistoryState
     int selectedIndex{-1};
 };
 
+// CPU-side session data that must survive a window loss (APP_CMD_TERM_WINDOW destroys the
+// Vulkan stack). Holds no Vulkan handles or MeshBuffers.
+struct SessionState
+{
+    HistoryState scene;
+    std::vector<HistoryState> undoStack;
+    std::vector<HistoryState> redoStack;
+    int selectedIndex{-1};
+    rendering::Camera camera;
+
+    std::vector<utils::math::Vec3f> sketchPoints;
+    bool sketchMode{false};
+    SketchTool sketchTool{SketchTool::Polyline};
+    float sketchDimX{1.6f};
+    float sketchDimZ{1.2f};
+    int sketchSegments{32};
+    float extrudeHeight{1.2f};
+    float bevelWidth{0.0f};
+    int bevelSegments{1};
+    float revolveAngle{360.0f};
+    int revolveSegments{36};
+    float revolveOffset{0.35f};
+    bool snapToGrid{true};
+
+    std::vector<utils::math::Vec3f> wallChainPoints;
+    bool archWallDrawMode{false};
+    float archWallThickness{0.225f};
+    float archWallHeight{3.0f};
+    bool archBlueprintMode{false};
+
+    bool measureMode{false};
+    bool measureSnapVertex{true};
+    int measurePointCount{0};
+    utils::math::Vec3f measurePtA{0.0f, 0.0f, 0.0f};
+    utils::math::Vec3f measurePtB{0.0f, 0.0f, 0.0f};
+
+    std::string customFileName;
+    bool showMenu{true};
+    bool fullWidth{true};
+    bool showGrid{true};
+    bool showSolid{true};
+    bool showWireframe{false};
+    bool vsync{true};
+};
+
 class CADApp
 {
    public:
@@ -384,6 +429,11 @@ class CADApp
     void redo();
     size_t getUndoCount() const { return m_undoStack.size(); }
     size_t getRedoCount() const { return m_redoStack.size(); }
+
+    // Session persistence across window loss / process death
+    SessionState exportSession() const;
+    void importSession(const SessionState& session);  // requires init() to have completed
+    bool autosave(const std::string& path);
 
     // 3D Point-to-Point Caliper & Measurement controls
     bool isMeasureMode() const { return m_measureMode; }

@@ -2,7 +2,10 @@
 #include <android/log.h>
 #include <android_native_app_glue.h>
 
+#include <filesystem>
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "app/CADApp.h"
 #include "imgui.h"
@@ -17,13 +20,33 @@
 static std::unique_ptr<app::CADApp> g_cadApp;
 static bool g_exitRequested = false;
 
+// Scene/UI state carried across window loss for the lifetime of the process
+static std::optional<app::SessionState> g_session;
+
 // Track drawFrame call count for diagnostic logging
 static uint32_t g_drawCount = 0;
+
+static std::string autosavePath(android_app* app)
+{
+    if (!app || !app->activity || !app->activity->internalDataPath)
+        return {};
+    return std::string(app->activity->internalDataPath) + "/autosave.mcad";
+}
+
+static void autosaveIfRunning(android_app* app)
+{
+    if (!g_cadApp)
+        return;
+    std::string path = autosavePath(app);
+    if (!path.empty())
+        g_cadApp->autosave(path);
+}
 
 static void requestAppExit(android_app* app)
 {
     if (!g_exitRequested && app && app->activity)
     {
+        autosaveIfRunning(app);
         LOGI("Requesting NativeActivity finish...");
         g_exitRequested = true;
         ANativeActivity_finish(app->activity);
@@ -67,13 +90,60 @@ static void handleCmd(android_app* app, int32_t cmd)
             LOGE("Failed to create CADApp: %s", e.what());
             requestAppExit(app);
         }
+
+        if (g_cadApp)
+        {
+            try
+            {
+                std::string path = autosavePath(app);
+                if (g_session)
+                {
+                    g_cadApp->importSession(*g_session);
+                    g_session.reset();
+                    LOGI("Session restored from memory");
+                }
+                else if (!path.empty() && std::filesystem::exists(path))
+                {
+                    // loadWorkspaceFile() renames the project after the file; keep the
+                    // user's project name instead of "autosave"
+                    std::string projectName = g_cadApp->getCustomFileName();
+                    if (g_cadApp->loadWorkspaceFile(path))
+                    {
+                        g_cadApp->setCustomFileName(projectName.c_str());
+                        LOGI("Session restored from autosave");
+                    }
+                    else
+                    {
+                        LOGE("Autosave %s could not be loaded; using default scene",
+                             path.c_str());
+                    }
+                }
+            }
+            catch (const std::exception& e)
+            {
+                LOGE("Session restore failed: %s", e.what());
+            }
+        }
         break;
     }
 
     case APP_CMD_TERM_WINDOW:
     {
-        LOGI("APP_CMD_TERM_WINDOW — destroying CADApp");
+        LOGI("APP_CMD_TERM_WINDOW — saving session and destroying CADApp");
+        if (g_cadApp)
+        {
+            autosaveIfRunning(app);
+            g_session = g_cadApp->exportSession();
+        }
         g_cadApp.reset();
+        break;
+    }
+
+    case APP_CMD_PAUSE:
+    case APP_CMD_SAVE_STATE:
+    case APP_CMD_STOP:
+    {
+        autosaveIfRunning(app);
         break;
     }
 
@@ -106,6 +176,7 @@ static void handleCmd(android_app* app, int32_t cmd)
     case APP_CMD_DESTROY:
     {
         LOGI("APP_CMD_DESTROY — shutting down");
+        autosaveIfRunning(app);
         g_cadApp.reset();
         break;
     }
