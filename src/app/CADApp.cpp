@@ -3,6 +3,7 @@
 #include <android/input.h>
 #include <android/log.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include "imgui.h"
 #include "imgui_impl_android.h"
 #include "imgui_impl_vulkan.h"
+#include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
 #include "utils/math/Mat4.h"
@@ -23,6 +25,13 @@
 
 namespace app
 {
+
+// On-screen limits for the floating ImGui windows: below the status bar, clear of the side edges,
+// and above the navigation bar (135 px 3-button bar on the S23 Ultra) so the bottom resize grip
+// stays reachable.
+static constexpr float kWindowTopMargin = 110.0f;
+static constexpr float kWindowSideMargin = 20.0f;
+static constexpr float kWindowBottomMargin = 150.0f;
 
 static SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& currentColor)
 {
@@ -2458,6 +2467,12 @@ void CADApp::initImGui(ANativeWindow* window)
 
     ImGui_ImplAndroid_Init(window);
 
+    // Touch: only the title bar moves windows (drags on content scroll instead, see
+    // applyTouchDragScroll), and windows resize from any edge. In 1.93 edge resizing does not
+    // depend on ImGuiBackendFlags_HasMouseCursors, so that flag is not set.
+    io.ConfigWindowsMoveFromTitleBarOnly = true;
+    io.ConfigWindowsResizeFromEdges = true;
+
     ImGui_ImplVulkan_InitInfo initInfo{};
     initInfo.ApiVersion = VK_API_VERSION_1_3;
     initInfo.Instance = m_vkContext->getInstance();
@@ -3981,6 +3996,7 @@ void CADApp::renderHelpWindow()
     ImGui::PopStyleColor(2);
 
     ImGui::PopTextWrapPos();
+    applyTouchDragScroll();
     ImGui::End();
 }
 
@@ -4026,16 +4042,16 @@ void CADApp::renderImGui()
 
         ImGui::SetNextWindowPos(ImVec2(20.0f, 110.0f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(fullW, 0.0f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSizeConstraints(ImVec2(450.0f, 220.0f),
-                                            ImVec2(screenW - 20.0f, screenH - 130.0f));
+        ImGui::SetNextWindowSizeConstraints(
+            ImVec2(450.0f, 220.0f),
+            ImVec2(screenW - 2.0f * kWindowSideMargin,
+                   screenH - kWindowTopMargin - kWindowBottomMargin));
         ImGui::SetNextWindowBgAlpha(0.92f);
-        if (ImGui::Begin("MobileCAD Studio", &m_showMenu, ImGuiWindowFlags_HorizontalScrollbar))
+        ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);  // a collapsed window can't resize
+        if (ImGui::Begin("MobileCAD Studio", &m_showMenu,
+                         ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoCollapse))
         {
-            ImVec2 curPos = ImGui::GetWindowPos();
-            if (curPos.y < 100.0f)
-            {
-                ImGui::SetWindowPos(ImVec2(curPos.x, 110.0f));
-            }
+            keepCurrentWindowOnScreen();
 
             // 1. Performance & Stats
             float fps = ImGui::GetIO().Framerate;
@@ -5228,37 +5244,138 @@ void CADApp::renderImGui()
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.12f, 0.12f, 1.0f));
             if (ImGui::Button("Exit App", ImVec2(-1.0f, 0.0f)))
             {
-                ImGui::OpenPopup("Confirm Exit");
+                m_exitConfirmNeedOpen = true;
             }
             ImGui::PopStyleColor(3);
 
-            ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-            ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-            if (ImGui::BeginPopupModal("Confirm Exit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-            {
-                ImGui::Text("Exit MobileCAD and return to Android?");
-                ImGui::Separator();
-                if (ImGui::Button("Yes, Exit", ImVec2(180, 0)))
-                {
-                    ImGui::CloseCurrentPopup();
-                    if (m_exitCallback)
-                    {
-                        m_exitCallback();
-                    }
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel", ImVec2(180, 0)))
-                {
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::EndPopup();
-            }
+            applyTouchDragScroll();
         }
         ImGui::End();
     }
 
     renderNumpadPopup();
     renderKeyboardPopup();
+    renderExitConfirmPopup();
+}
+
+// Rendered at top level (not inside "MobileCAD Studio") so the modal keeps drawing, and can be
+// dismissed, even if that window is hidden or skipped while it is open.
+void CADApp::renderExitConfirmPopup()
+{
+    if (m_exitConfirmNeedOpen)
+    {
+        ImGui::OpenPopup("Confirm Exit");
+        m_exitConfirmNeedOpen = false;
+    }
+
+    ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Confirm Exit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text("Exit MobileCAD and return to Android?");
+        ImGui::Separator();
+        if (ImGui::Button("Yes, Exit", ImVec2(180, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+            if (m_exitCallback)
+            {
+                m_exitCallback();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(180, 0)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+// Keep the current window fully on screen inside the kWindow*Margin limits, shrinking it if
+// needed. Runs every frame, so it also catches user moves/resizes and the Compact/Full Width
+// toggle.
+void CADApp::keepCurrentWindowOnScreen()
+{
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const ImVec2 pos = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    const float minX = kWindowSideMargin;
+    const float minY = kWindowTopMargin;
+
+    ImVec2 newSize(
+        std::min(size.x, std::max(1.0f, display.x - 2.0f * kWindowSideMargin)),
+        std::min(size.y, std::max(1.0f, display.y - kWindowTopMargin - kWindowBottomMargin)));
+    ImVec2 newPos(
+        std::clamp(pos.x, minX, std::max(minX, display.x - kWindowSideMargin - newSize.x)),
+        std::clamp(pos.y, minY, std::max(minY, display.y - kWindowBottomMargin - newSize.y)));
+
+    if (newSize.x != size.x || newSize.y != size.y)
+        ImGui::SetWindowSize(newSize);
+    if (newPos.x != pos.x || newPos.y != pos.y)
+        ImGui::SetWindowPos(newPos);
+}
+
+// ImGui has no touch drag-to-scroll. Call inside a window before End(): once a finger drag on the
+// window's content passes the threshold, scroll the innermost scrollable window under it and
+// release the item that was pressed, so it does not fire on lift. A still hold (ButtonRepeat
+// steppers) and a quick tap are below the threshold and behave as before.
+void CADApp::applyTouchDragScroll()
+{
+    constexpr float kDragThreshold = 14.0f;
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* window = g.CurrentWindow;
+    ImGuiWindow* hovered = g.HoveredWindow;
+    if (!window || !hovered || hovered->RootWindow != window->RootWindow)
+        return;
+    if (g.MovingWindow || !ImGui::IsMouseDragging(ImGuiMouseButton_Left, kDragThreshold))
+        return;
+
+    // A press on window background makes the window's MoveId active (title-bar-only moving then
+    // drops the move); that is a scroll drag, not a widget drag.
+    bool backgroundPress = false;
+    for (ImGuiWindow* w = hovered; w; w = w->ParentWindow)
+    {
+        backgroundPress |= (g.ActiveId == w->MoveId);
+        if (w == window)
+            break;
+    }
+
+    if (g.ActiveId != 0 && !backgroundPress)
+    {
+        // Sliders, drags and text inputs claim nav directions while active: let them have the drag
+        if (g.ActiveIdUsingNavDirMask != 0)
+            return;
+        for (ImGuiWindow* w = hovered; w; w = w->ParentWindow)
+        {
+            if (g.ActiveId == ImGui::GetWindowScrollbarID(w, ImGuiAxis_X) ||
+                g.ActiveId == ImGui::GetWindowScrollbarID(w, ImGuiAxis_Y))
+                return;
+            for (int n = 0; n < 4; ++n)
+            {
+                if (g.ActiveId == ImGui::GetWindowResizeCornerID(w, n) ||
+                    g.ActiveId == ImGui::GetWindowResizeBorderID(w, static_cast<ImGuiDir>(n)))
+                    return;
+            }
+            if (w == window)
+                break;
+        }
+        ImGui::ClearActiveID();
+    }
+
+    const ImVec2 delta = g.IO.MouseDelta;
+    for (ImGuiWindow* w = hovered; w; w = w->ParentWindow)
+    {
+        if (w->ScrollMax.x > 0.0f || w->ScrollMax.y > 0.0f)
+        {
+            if (w->ScrollMax.y > 0.0f && delta.y != 0.0f)
+                ImGui::SetScrollY(w, w->Scroll.y - delta.y);
+            if (w->ScrollMax.x > 0.0f && delta.x != 0.0f)
+                ImGui::SetScrollX(w, w->Scroll.x - delta.x);
+            break;
+        }
+        if (w == window)
+            break;
+    }
 }
 
 void CADApp::cleanupSwapchain()

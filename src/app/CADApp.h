@@ -648,6 +648,11 @@ class CADApp
     void renderNumpadPopup();
     void renderCompassGizmo();
     void renderHelpWindow();
+    void renderExitConfirmPopup();
+
+    // Touch window behaviour (call between Begin and End of the window)
+    void keepCurrentWindowOnScreen();
+    void applyTouchDragScroll();
 
     // On-screen numeric keypad state
     struct NumpadState
@@ -661,6 +666,7 @@ class CADApp
     };
     NumpadState m_numpad;
     bool m_numpadNeedOpen{false};
+    bool m_exitConfirmNeedOpen{false};
 
     // Custom File Naming & On-Screen Touch QWERTY Keyboard state
     char m_customFileName[128]{"my_cad_project"};
