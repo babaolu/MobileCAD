@@ -200,7 +200,8 @@ static void handleCmd(android_app* app, int32_t cmd)
 }
 
 // True if (x, y) hits an ImGui window from the last frame, or a popup is open (a click outside a
-// popup must reach ImGui to close it). Background draw-list overlays have no window and don't count.
+// popup must reach ImGui to close it). Background draw-list overlays have no window and don't
+// count.
 static bool isOverImGui(float x, float y)
 {
     ImGuiContext* ctx = ImGui::GetCurrentContext();
@@ -213,7 +214,8 @@ static bool isOverImGui(float x, float y)
     const float pad = ctx->WindowsBorderHoverPadding;  // include the edge-resize band
     for (ImGuiWindow* w : ctx->Windows)
     {
-        if (!w->Active || w->Hidden || w->IsFallbackWindow || (w->Flags & ImGuiWindowFlags_NoInputs))
+        if (!w->Active || w->Hidden || w->IsFallbackWindow ||
+            (w->Flags & ImGuiWindowFlags_NoInputs))
             continue;
         ImRect r = w->Rect();
         r.Expand(pad);
@@ -327,8 +329,9 @@ static int32_t handleInput(android_app* app, AInputEvent* event)
 
     int32_t rawAction = AMotionEvent_getAction(event);
     int32_t action = rawAction & AMOTION_EVENT_ACTION_MASK;
-    size_t actionIndex = static_cast<size_t>((rawAction & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
-                                             AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
+    size_t actionIndex =
+        static_cast<size_t>((rawAction & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
+                            AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
 
     switch (action)
     {
@@ -348,8 +351,8 @@ static int32_t handleInput(android_app* app, AInputEvent* event)
 
     if (action == AMOTION_EVENT_ACTION_DOWN)
     {
-        bool overUi = hasImGui && isOverImGui(AMotionEvent_getX(event, 0),
-                                              AMotionEvent_getY(event, 0));
+        bool overUi =
+            hasImGui && isOverImGui(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         g_gestureOwner = overUi ? GestureOwner::UI : GestureOwner::Canvas;
         g_uiPointerId = AMotionEvent_getPointerId(event, 0);
         LOGI("touch: gesture owner=%s", overUi ? "ui" : "canvas");

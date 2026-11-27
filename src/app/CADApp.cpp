@@ -4043,9 +4043,8 @@ void CADApp::renderImGui()
         ImGui::SetNextWindowPos(ImVec2(20.0f, 110.0f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(fullW, 0.0f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints(
-            ImVec2(450.0f, 220.0f),
-            ImVec2(screenW - 2.0f * kWindowSideMargin,
-                   screenH - kWindowTopMargin - kWindowBottomMargin));
+            ImVec2(450.0f, 220.0f), ImVec2(screenW - 2.0f * kWindowSideMargin,
+                                           screenH - kWindowTopMargin - kWindowBottomMargin));
         ImGui::SetNextWindowBgAlpha(0.92f);
         ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);  // a collapsed window can't resize
         if (ImGui::Begin("MobileCAD Studio", &m_showMenu,
