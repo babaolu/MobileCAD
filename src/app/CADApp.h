@@ -360,10 +360,17 @@ struct SessionState
     bool dirty{false};
 };
 
+// Host/device information the UI needs before the first frame
+struct UiConfig
+{
+    float densityScale{2.6f};  // AConfiguration density / 160 (dp -> px)
+    std::string dataDir;       // activity->internalDataPath (ui_prefs.txt, imgui.ini)
+};
+
 class CADApp
 {
    public:
-    CADApp(ANativeWindow* window);
+    CADApp(ANativeWindow* window, const UiConfig& ui = UiConfig());
     ~CADApp();
 
     // Non-copyable, non-movable
@@ -496,6 +503,11 @@ class CADApp
     const rendering::Camera& getCamera() const { return m_camera; }
 
     bool isInitialized() const { return m_initialized; }
+
+    // UI scale: every UI length goes through dp(); effective scale = density scale x user UI size
+    float dp(float v) const { return v * m_uiScale; }
+    float touchTarget() const { return dp(44.0f); }  // minimum touch target edge
+    void setDensityScale(float densityScale);         // applied before the next frame
     bool isDeviceLost() const { return m_deviceLost; }
 
     // Diagnostic / main.cpp accessors (const, no side effects)
@@ -512,6 +524,14 @@ class CADApp
 
    private:
     bool m_initialized{false};
+
+    // UI scale state (see dp())
+    UiConfig m_uiConfig;
+    float m_uiSize{1.0f};   // user "UI size" multiplier
+    float m_uiScale{2.6f};  // densityScale * m_uiSize
+    bool m_uiScaleDirty{false};
+    void applyUiScale(float scale);
+    void loadUiFont();
     bool m_deviceLost{false};
 
     std::unique_ptr<rendering::VulkanContext> m_vkContext;

@@ -13,6 +13,10 @@ void Pipeline::setAssetManager(AAssetManager* mgr) {
     g_assetManager = mgr;
 }
 
+AAssetManager* Pipeline::getAssetManager() {
+    return g_assetManager;
+}
+
 std::vector<char> Pipeline::loadShader(const std::string& filename) {
     if (g_assetManager) {
         // Load from APK assets

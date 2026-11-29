@@ -1,5 +1,6 @@
 #include "app/CADApp.h"
 
+#include <android/asset_manager.h>
 #include <android/input.h>
 #include <android/log.h>
 
@@ -86,8 +87,9 @@ static SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& c
     return mat;
 }
 
-CADApp::CADApp(ANativeWindow* window)
+CADApp::CADApp(ANativeWindow* window, const UiConfig& ui) : m_uiConfig(ui)
 {
+    m_uiScale = m_uiConfig.densityScale * m_uiSize;
     m_camera.m_target = {0.0f, 0.75f, 0.0f};
     m_camera.m_yaw = 0.785398f;    // 45 deg
     m_camera.m_pitch = 0.523599f;  // 30 deg
@@ -2470,14 +2472,8 @@ void CADApp::initImGui(ANativeWindow* window)
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;  // Disable ini storage on Android
 
-    ImGui::StyleColorsDark();
-
-    // High-DPI mobile touch scaling
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.ScaleAllSizes(2.6f);
-    io.FontGlobalScale = 2.6f;
-    style.ScrollbarSize = 36.0f;
-    style.TouchExtraPadding = ImVec2(8.0f, 8.0f);
+    loadUiFont();
+    applyUiScale(m_uiScale);
 
     ImGui_ImplAndroid_Init(window);
 
@@ -2504,6 +2500,71 @@ void CADApp::initImGui(ANativeWindow* window)
     if (!ImGui_ImplVulkan_Init(&initInfo))
     {
         throw std::runtime_error("Failed to initialize ImGui Vulkan backend");
+    }
+}
+
+// Base text size in dp; the font is rasterized at FontSizeBase * FontScaleMain px (sharp, no
+// bitmap stretching)
+static constexpr float kFontSizeDp = 15.0f;
+
+void CADApp::loadUiFont()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    AAssetManager* mgr = rendering::Pipeline::getAssetManager();
+    AAsset* asset =
+        mgr ? AAssetManager_open(mgr, "fonts/Roboto-Medium.ttf", AASSET_MODE_BUFFER) : nullptr;
+    if (asset)
+    {
+        const off_t len = AAsset_getLength(asset);
+        void* data = len > 0 ? IM_ALLOC(static_cast<size_t>(len)) : nullptr;
+        if (data && AAsset_read(asset, data, static_cast<size_t>(len)) == len)
+        {
+            ImFontConfig cfg;
+            cfg.FontDataOwnedByAtlas = true;  // atlas frees `data` with IM_FREE
+            if (io.Fonts->AddFontFromMemoryTTF(data, static_cast<int>(len), 0.0f, &cfg))
+            {
+                AAsset_close(asset);
+                LOGI("UI font: Roboto-Medium.ttf (%ld bytes)", static_cast<long>(len));
+                return;
+            }
+        }
+        else if (data)
+        {
+            IM_FREE(data);
+        }
+        AAsset_close(asset);
+    }
+    LOGE("UI font: assets/fonts/Roboto-Medium.ttf unavailable, using ImGui default font");
+    io.Fonts->AddFontDefault();
+}
+
+// Rebuild the style for a UI scale: fresh dark style scaled to `scale` px per dp, plus touch
+// metrics. PushStyleColor overrides in the UI code are per-frame and unaffected.
+void CADApp::applyUiScale(float scale)
+{
+    m_uiScale = scale;
+    ImGuiStyle style;
+    ImGui::StyleColorsDark(&style);
+    style.ScaleAllSizes(scale);
+    style.FontSizeBase = kFontSizeDp;
+    style.FontScaleMain = scale;
+    style.ScrollbarSize = dp(14.0f);
+    style.GrabMinSize = dp(14.0f);
+    style.TouchExtraPadding = ImVec2(dp(4.0f), dp(4.0f));
+    // One-line frames (buttons, combos, headers) reach the touch target height
+    style.FramePadding.x = dp(10.0f);
+    style.FramePadding.y = std::max(style.FramePadding.y, (touchTarget() - dp(kFontSizeDp)) * 0.5f);
+    ImGui::GetStyle() = style;
+    LOGI("UI scale %.3f (density %.3f x size %.2f), font %.1f px, touch %.0f px", scale,
+         m_uiConfig.densityScale, m_uiSize, dp(kFontSizeDp), touchTarget());
+}
+
+void CADApp::setDensityScale(float densityScale)
+{
+    if (densityScale > 0.0f && densityScale != m_uiConfig.densityScale)
+    {
+        m_uiConfig.densityScale = densityScale;
+        m_uiScaleDirty = true;
     }
 }
 
@@ -2658,9 +2719,9 @@ void CADApp::renderNumpadPopup()
             ImGui::GetFontSize() * 1.3f + ImGui::GetStyle().WindowPadding.y * 2.0f;
         ImGui::BeginChild("NumpadDisplay", ImVec2(290.0f, readoutH), true,
                           ImGuiWindowFlags_NoScrollbar);
-        ImGui::SetWindowFontScale(1.3f);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
         ImGui::TextUnformatted(m_numpad.inputBuffer.empty() ? "0" : m_numpad.inputBuffer.c_str());
-        ImGui::SetWindowFontScale(1.0f);
+        ImGui::PopFont();
         ImGui::EndChild();
 
         ImGui::Spacing();
@@ -2880,13 +2941,13 @@ void CADApp::renderKeyboardPopup()
             ImGui::GetFontSize() * 1.3f + ImGui::GetStyle().WindowPadding.y * 2.0f;
         ImGui::BeginChild("KeyboardDisplay", ImVec2(0.0f, readoutH), true,
                           ImGuiWindowFlags_NoScrollbar);
-        ImGui::SetWindowFontScale(1.3f);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
         const char* shown = m_keyboardBuffer.empty() ? "_" : m_keyboardBuffer.c_str();
         const float avail = ImGui::GetContentRegionAvail().x;
         while (shown[0] && shown[1] && ImGui::CalcTextSize(shown).x > avail)
             ++shown;
         ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", shown);
-        ImGui::SetWindowFontScale(1.0f);
+        ImGui::PopFont();
         ImGui::EndChild();
 
         ImGui::Spacing();
@@ -6364,6 +6425,12 @@ bool CADApp::drawFrame()
         LOGE("vkAcquireNextImageKHR failed: %d", result);
         m_deviceLost = true;
         return false;
+    }
+
+    if (m_uiScaleDirty)  // style changes only between frames
+    {
+        m_uiScaleDirty = false;
+        applyUiScale(m_uiConfig.densityScale * m_uiSize);
     }
 
     ImGui_ImplVulkan_NewFrame();

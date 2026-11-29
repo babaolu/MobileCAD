@@ -1,3 +1,4 @@
+#include <android/configuration.h>
 #include <android/input.h>
 #include <android/log.h>
 #include <android_native_app_glue.h>
@@ -66,6 +67,16 @@ static void autosaveIfRunning(android_app* app)
         g_cadApp->autosave(path);
 }
 
+// dp -> px factor from the current configuration (density / 160); 2.6 if unknown
+static float densityScale(android_app* app)
+{
+    int32_t density = app && app->config ? AConfiguration_getDensity(app->config) : 0;
+    if (density <= 0 || density == ACONFIGURATION_DENSITY_ANY ||
+        density == ACONFIGURATION_DENSITY_NONE)
+        return 2.6f;
+    return static_cast<float>(density) / 160.0f;
+}
+
 static void requestAppExit(android_app* app, ExitMode mode)
 {
     if (!g_exitRequested && app && app->activity)
@@ -114,7 +125,12 @@ static void handleCmd(android_app* app, int32_t cmd)
         try
         {
             g_exitRequested = false;
-            g_cadApp = std::make_unique<app::CADApp>(app->window);
+            app::UiConfig ui;
+            ui.densityScale = densityScale(app);
+            if (app->activity && app->activity->internalDataPath)
+                ui.dataDir = app->activity->internalDataPath;
+            LOGI("Density scale %.3f", ui.densityScale);
+            g_cadApp = std::make_unique<app::CADApp>(app->window, ui);
             g_cadApp->setExitCallback(
                 [app](bool clearSession) {
                     requestAppExit(app,
@@ -189,6 +205,16 @@ static void handleCmd(android_app* app, int32_t cmd)
     case APP_CMD_STOP:
     {
         autosaveIfRunning(app);
+        break;
+    }
+
+    case APP_CMD_CONFIG_CHANGED:
+    {
+        // app->config is refreshed by the glue before this command
+        float scale = densityScale(app);
+        LOGI("APP_CMD_CONFIG_CHANGED: density scale %.3f", scale);
+        if (g_cadApp)
+            g_cadApp->setDensityScale(scale);
         break;
     }
 

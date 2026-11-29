@@ -17,6 +17,7 @@ public:
     Pipeline() = default;
 
     static void setAssetManager(AAssetManager* mgr);
+    static AAssetManager* getAssetManager();
     static std::vector<char> loadShader(const std::string& filename);
     static VkShaderModule createShaderModule(VkDevice device, const std::vector<char>& code);
 };
