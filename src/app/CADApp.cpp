@@ -2653,7 +2653,10 @@ void CADApp::renderNumpadPopup()
         ImGui::Separator();
 
         // Large display box showing current typed input string
-        ImGui::BeginChild("NumpadDisplay", ImVec2(290.0f, 44.0f), true,
+        // Readout height follows the (1.3x) font size and padding so the value is never clipped
+        const float readoutH =
+            ImGui::GetFontSize() * 1.3f + ImGui::GetStyle().WindowPadding.y * 2.0f;
+        ImGui::BeginChild("NumpadDisplay", ImVec2(290.0f, readoutH), true,
                           ImGuiWindowFlags_NoScrollbar);
         ImGui::SetWindowFontScale(1.3f);
         ImGui::TextUnformatted(m_numpad.inputBuffer.empty() ? "0" : m_numpad.inputBuffer.c_str());
@@ -2871,11 +2874,18 @@ void CADApp::renderKeyboardPopup()
         }
 
         // Large display box showing current typed input string
-        ImGui::BeginChild("KeyboardDisplay", ImVec2(480.0f, 44.0f), true,
+        // Height follows the (1.3x) font size and padding; width fills the popup. A long name
+        // shows its end, where typing happens.
+        const float readoutH =
+            ImGui::GetFontSize() * 1.3f + ImGui::GetStyle().WindowPadding.y * 2.0f;
+        ImGui::BeginChild("KeyboardDisplay", ImVec2(0.0f, readoutH), true,
                           ImGuiWindowFlags_NoScrollbar);
         ImGui::SetWindowFontScale(1.3f);
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s",
-                           m_keyboardBuffer.empty() ? "_" : m_keyboardBuffer.c_str());
+        const char* shown = m_keyboardBuffer.empty() ? "_" : m_keyboardBuffer.c_str();
+        const float avail = ImGui::GetContentRegionAvail().x;
+        while (shown[0] && shown[1] && ImGui::CalcTextSize(shown).x > avail)
+            ++shown;
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", shown);
         ImGui::SetWindowFontScale(1.0f);
         ImGui::EndChild();
 
