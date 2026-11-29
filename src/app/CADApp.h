@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "geometry/Primitives.h"
+#include "imgui.h"
 #include "io/ArchFormat.h"
 #include "io/MeshExporter.h"
 #include "io/StepExporter.h"
@@ -508,6 +509,20 @@ class CADApp
     float dp(float v) const { return v * m_uiScale; }
     float touchTarget() const { return dp(44.0f); }  // minimum touch target edge
     void setDensityScale(float densityScale);         // applied before the next frame
+
+    // System-bar / display-cutout insets in px (from the host); windows stay inside them
+    struct SafeInsets
+    {
+        float left{0.0f};
+        float top{0.0f};
+        float right{0.0f};
+        float bottom{0.0f};
+        bool valid{false};
+    };
+    void setSafeInsets(const SafeInsets& insets) { m_safeInsets = insets; }
+    // Rect floating windows and popups must stay inside (safe area + 8 dp margin)
+    ImVec2 uiAreaMin() const;
+    ImVec2 uiAreaMax() const;
     bool isDeviceLost() const { return m_deviceLost; }
 
     // Diagnostic / main.cpp accessors (const, no side effects)
@@ -530,6 +545,7 @@ class CADApp
     float m_uiSize{1.0f};   // user "UI size" multiplier
     float m_uiScale{2.6f};  // densityScale * m_uiSize
     bool m_uiScaleDirty{false};
+    SafeInsets m_safeInsets;
     void applyUiScale(float scale);
     void loadUiFont();
     bool m_deviceLost{false};
@@ -665,7 +681,7 @@ class CADApp
         Increment,
         OpenKeypad
     };
-    StepperAction drawStepperRow(const char* label, const char* valueText);
+    StepperAction drawStepperRow(const char* label, const char* valueText, const char* widestText);
     bool drawNumericControl(const char* label, float* value, float step, float minVal, float maxVal,
                             const char* format = "%.2f", std::function<void()> onChanged = nullptr);
     bool drawNumericControl(const char* label, FloatTarget target, float step, float minVal,
