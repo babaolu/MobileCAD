@@ -3,6 +3,7 @@
 #include <android_native_app_glue.h>
 
 #include <cfloat>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -24,6 +25,16 @@ static bool g_exitRequested = false;
 
 // Scene/UI state carried across window loss for the lifetime of the process
 static std::optional<app::SessionState> g_session;
+
+// Set by an explicit (ClearSession) exit until the next APP_CMD_INIT_WINDOW: while true, the
+// teardown lifecycle commands must not autosave or export the session again.
+static bool g_clearingSession = false;
+
+enum class ExitMode
+{
+    KeepSession,  // autosave, restore on next launch (init failure, fatal frame error)
+    ClearSession  // explicit exit after save/discard: next launch starts fresh
+};
 
 // Track drawFrame call count for diagnostic logging
 static uint32_t g_drawCount = 0;
@@ -48,18 +59,33 @@ static std::string autosavePath(android_app* app)
 
 static void autosaveIfRunning(android_app* app)
 {
-    if (!g_cadApp)
+    if (!g_cadApp || g_clearingSession)
         return;
     std::string path = autosavePath(app);
     if (!path.empty())
         g_cadApp->autosave(path);
 }
 
-static void requestAppExit(android_app* app)
+static void requestAppExit(android_app* app, ExitMode mode)
 {
     if (!g_exitRequested && app && app->activity)
     {
-        autosaveIfRunning(app);
+        if (mode == ExitMode::ClearSession)
+        {
+            g_clearingSession = true;
+            g_session.reset();
+            std::string path = autosavePath(app);
+            if (!path.empty())
+            {
+                std::remove(path.c_str());
+                std::remove((path + ".tmp").c_str());
+            }
+            LOGI("Exit: session cleared");
+        }
+        else
+        {
+            autosaveIfRunning(app);
+        }
         LOGI("Requesting NativeActivity finish...");
         g_exitRequested = true;
         ANativeActivity_finish(app->activity);
@@ -83,12 +109,17 @@ static void handleCmd(android_app* app, int32_t cmd)
              ANativeWindow_getHeight(app->window));
 
         rendering::Pipeline::setAssetManager(app->activity->assetManager);
+        g_clearingSession = false;  // process reused after a ClearSession exit: start normally
 
         try
         {
             g_exitRequested = false;
             g_cadApp = std::make_unique<app::CADApp>(app->window);
-            g_cadApp->setExitCallback([app]() { requestAppExit(app); });
+            g_cadApp->setExitCallback(
+                [app](bool clearSession) {
+                    requestAppExit(app,
+                                   clearSession ? ExitMode::ClearSession : ExitMode::KeepSession);
+                });
             if (app->activity && app->activity->internalDataPath)
             {
                 std::string stlPath =
@@ -101,7 +132,7 @@ static void handleCmd(android_app* app, int32_t cmd)
         catch (const std::exception& e)
         {
             LOGE("Failed to create CADApp: %s", e.what());
-            requestAppExit(app);
+            requestAppExit(app, ExitMode::KeepSession);
         }
 
         if (g_cadApp)
@@ -123,6 +154,7 @@ static void handleCmd(android_app* app, int32_t cmd)
                     if (g_cadApp->loadWorkspaceFile(path))
                     {
                         g_cadApp->setCustomFileName(projectName.c_str());
+                        g_cadApp->markDirty();  // never saved by the user
                         LOGI("Session restored from autosave");
                     }
                     else
@@ -143,7 +175,7 @@ static void handleCmd(android_app* app, int32_t cmd)
     case APP_CMD_TERM_WINDOW:
     {
         LOGI("APP_CMD_TERM_WINDOW — saving session and destroying CADApp");
-        if (g_cadApp)
+        if (g_cadApp && !g_clearingSession)
         {
             autosaveIfRunning(app);
             g_session = g_cadApp->exportSession();
@@ -313,8 +345,13 @@ static int32_t handleInput(android_app* app, AInputEvent* event)
         {
             if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP)
             {
-                LOGI("Back button pressed — calling requestAppExit");
-                requestAppExit(app);
+                // Closes the top popup or opens the exit flow; only exits directly if there is
+                // no CADApp to ask
+                if (!(g_cadApp && g_cadApp->handleBackPressed()))
+                {
+                    LOGI("Back button pressed with no app — exiting");
+                    requestAppExit(app, ExitMode::KeepSession);
+                }
             }
             return 1;
         }
@@ -420,7 +457,7 @@ extern "C" __attribute__((visibility("default"))) void android_main(struct andro
             {
                 // vkQueueSubmit or vkQueuePresentKHR returned an error
                 LOGE("drawFrame: fatal error — requesting app exit");
-                requestAppExit(state);
+                requestAppExit(state, ExitMode::KeepSession);
             }
             else
             {

@@ -532,12 +532,14 @@ void CADApp::initSceneGeometry()
     m_objects.push_back(std::move(initialObj));
     m_selectedIndex = 0;
     rebuildObjectGeometry(0);
+    m_dirty = false;  // a fresh default scene has nothing to save
 }
 
 void CADApp::rebuildObjectGeometry(size_t index)
 {
     if (index >= m_objects.size())
         return;
+    m_dirty = true;
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
@@ -770,6 +772,7 @@ void CADApp::rebuildObjectGeometry(size_t index)
 
 void CADApp::applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const SurfaceMaterial& mat)
 {
+    m_dirty = true;
     obj.ensureSurfaceMaterials();
 
     if (targetSurfaceId < 0)
@@ -840,6 +843,7 @@ void CADApp::rebuildGeometry()
 
 void CADApp::rebuildSketchMesh()
 {
+    m_dirty = true;  // every sketch point add/undo/clear lands here
     if (m_sketchPoints.empty())
     {
         m_sketchLineMesh.reset();
@@ -1669,6 +1673,7 @@ bool CADApp::saveWorkspace()
         snprintf(buf, sizeof(buf), "Saved %zu parts -> %s", m_objects.size(), downloadPath.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
+        m_dirty = false;
         return true;
     }
 
@@ -1683,6 +1688,7 @@ bool CADApp::saveWorkspace()
         snprintf(buf, sizeof(buf), "Saved %zu parts -> %s", m_objects.size(), internalPath.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
+        m_dirty = false;
         return true;
     }
 
@@ -1745,6 +1751,7 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
     snprintf(buf, sizeof(buf), "Loaded %zu parts <- %s", m_objects.size(), filepath.c_str());
     m_projectStatus = buf;
     LOGI("%s", buf);
+    m_dirty = false;
     return true;
 }
 
@@ -1784,6 +1791,7 @@ bool CADApp::saveMCADX()
                  downloadPath.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
+        m_dirty = false;
         return true;
     }
 
@@ -1800,6 +1808,7 @@ bool CADApp::saveMCADX()
                  internalPath.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
+        m_dirty = false;
         return true;
     }
 
@@ -1854,6 +1863,7 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
     snprintf(buf, sizeof(buf), "Loaded %zu BIM parts <- %s", m_objects.size(), filepath.c_str());
     m_projectStatus = buf;
     LOGI("%s", buf);
+    m_dirty = false;
     return true;
 }
 
@@ -2080,6 +2090,7 @@ void CADApp::restoreState(const HistoryState& state)
 {
     if (!m_vkContext)
         return;
+    m_dirty = true;
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
@@ -2146,6 +2157,7 @@ void CADApp::restoreState(const HistoryState& state)
 
 void CADApp::pushUndoState()
 {
+    m_dirty = true;  // every undoable edit pushes here first
     m_undoStack.push_back(captureCurrentState());
     if (m_undoStack.size() > kMaxHistory)
     {
@@ -2222,6 +2234,7 @@ SessionState CADApp::exportSession() const
     s.showSolid = m_showSolid;
     s.showWireframe = m_showWireframe;
     s.vsync = m_vsync;
+    s.dirty = m_dirty;
     return s;
 }
 
@@ -2279,6 +2292,7 @@ void CADApp::importSession(const SessionState& s)
     {
         rebuildSketchMesh();
     }
+    m_dirty = s.dirty;  // after the rebuilds above, which mark the scene dirty
 }
 
 bool CADApp::autosave(const std::string& path)
@@ -2628,6 +2642,12 @@ void CADApp::renderNumpadPopup()
 
     if (ImGui::BeginPopupModal("Numeric Keypad", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
+        if (m_numpadCloseRequested)  // BACK key: same as Cancel
+        {
+            m_numpadCloseRequested = false;
+            m_numpad.apply = nullptr;
+            ImGui::CloseCurrentPopup();
+        }
         ImGui::Text("Set %s  [Range: %.1f to %.1f]", m_numpad.title.c_str(), m_numpad.minVal,
                     m_numpad.maxVal);
         ImGui::Separator();
@@ -2815,9 +2835,11 @@ void CADApp::setCustomFileName(const char* name)
     m_customFileName[sizeof(m_customFileName) - 1] = '\0';
 }
 
-void CADApp::openKeyboardPopup()
+void CADApp::openKeyboardPopup(std::function<void(bool applied)> onDone)
 {
     m_keyboardBuffer = m_customFileName;
+    m_keyboardError.clear();
+    m_keyboardDone = std::move(onDone);
     m_keyboardNeedOpen = true;
     m_showKeyboardPopup = true;
 }
@@ -2839,6 +2861,15 @@ void CADApp::renderKeyboardPopup()
         ImGui::Text("Enter Project / Export File Name:");
         ImGui::Separator();
 
+        // Close on request (BACK key) and on Cancel/Apply: the callback runs after the popup has
+        // closed, so it may open the next popup
+        int closeResult = -1;  // -1 = stay open, 0 = cancelled, 1 = applied
+        if (m_keyboardCloseRequested)
+        {
+            m_keyboardCloseRequested = false;
+            closeResult = 0;
+        }
+
         // Large display box showing current typed input string
         ImGui::BeginChild("KeyboardDisplay", ImVec2(480.0f, 44.0f), true,
                           ImGuiWindowFlags_NoScrollbar);
@@ -2859,6 +2890,7 @@ void CADApp::renderKeyboardPopup()
             if (m_keyboardBuffer.size() < 64)
             {
                 m_keyboardBuffer += c;
+                m_keyboardError.clear();
             }
         };
 
@@ -2944,25 +2976,54 @@ void CADApp::renderKeyboardPopup()
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(90.0f, 42.0f)))
         {
-            m_showKeyboardPopup = false;
-            ImGui::CloseCurrentPopup();
+            closeResult = 0;
         }
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.58f, 0.28f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.70f, 0.35f, 1.0f));
         if (ImGui::Button("Apply Name", ImVec2(160.0f, 42.0f)))
         {
-            setCustomFileName(m_keyboardBuffer.c_str());
-            m_showKeyboardPopup = false;
-            ImGui::CloseCurrentPopup();
+            // Save & Exit needs a real name; the plain rename keeps the old default fallback
+            size_t first = m_keyboardBuffer.find_first_not_of(" \t");
+            if (m_keyboardDone && first == std::string::npos)
+            {
+                m_keyboardError = "Name required";
+            }
+            else
+            {
+                size_t last = m_keyboardBuffer.find_last_not_of(" \t");
+                std::string name = first == std::string::npos
+                                       ? std::string()
+                                       : m_keyboardBuffer.substr(first, last - first + 1);
+                setCustomFileName(name.c_str());
+                closeResult = 1;
+            }
         }
         ImGui::PopStyleColor(2);
 
+        if (!m_keyboardError.empty())
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.40f, 1.0f), "%s", m_keyboardError.c_str());
+        }
+
+        if (closeResult >= 0)
+        {
+            m_showKeyboardPopup = false;
+            ImGui::CloseCurrentPopup();
+        }
         ImGui::EndPopup();
+
+        if (closeResult >= 0 && m_keyboardDone)
+        {
+            auto done = std::move(m_keyboardDone);
+            m_keyboardDone = nullptr;
+            done(closeResult == 1);
+        }
     }
     else
     {
         m_showKeyboardPopup = false;
+        m_keyboardCloseRequested = false;
     }
 }
 
@@ -2970,6 +3031,7 @@ void CADApp::addWallChainPoint(const utils::math::Vec3f& pt)
 {
     if (m_wallChainPoints.empty())
     {
+        m_dirty = true;
         m_wallChainPoints.push_back(pt);
         char buf[128];
         snprintf(buf, sizeof(buf), "Wall Chain started at (%.2f, %.2f)", pt.x, pt.z);
@@ -4002,6 +4064,23 @@ void CADApp::renderHelpWindow()
 
 void CADApp::renderImGui()
 {
+    if (m_backPressed)
+    {
+        // BACK closes the top popup, steps back in the exit flow, or starts the exit flow
+        m_backPressed = false;
+        ImGuiContext& g = *GImGui;
+        if (ImGui::IsPopupOpen("Numeric Keypad"))
+            m_numpadCloseRequested = true;
+        else if (m_showKeyboardPopup)
+            m_keyboardCloseRequested = true;
+        else if (m_exitStep != ExitStep::None)
+            exitStepBack();
+        else if (!g.OpenPopupStack.empty())
+            ImGui::ClosePopupToLevel(g.OpenPopupStack.Size - 1, true);
+        else
+            setExitStep(ExitStep::Ask);
+    }
+
     renderCompassGizmo();
     renderCaliperOverlay();
     renderArchBlueprintOverlay();
@@ -5243,7 +5322,7 @@ void CADApp::renderImGui()
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.12f, 0.12f, 1.0f));
             if (ImGui::Button("Exit App", ImVec2(-1.0f, 0.0f)))
             {
-                m_exitConfirmNeedOpen = true;
+                setExitStep(ExitStep::Ask);
             }
             ImGui::PopStyleColor(3);
 
@@ -5254,39 +5333,234 @@ void CADApp::renderImGui()
 
     renderNumpadPopup();
     renderKeyboardPopup();
-    renderExitConfirmPopup();
+    renderExitFlow();
 }
 
-// Rendered at top level (not inside "MobileCAD Studio") so the modal keeps drawing, and can be
-// dismissed, even if that window is hidden or skipped while it is open.
-void CADApp::renderExitConfirmPopup()
+static const char* exitStepName(int step)
 {
-    if (m_exitConfirmNeedOpen)
+    static const char* kNames[] = {"None",           "Ask",   "Name",      "ConfirmOverwrite",
+                                   "ConfirmDiscard", "Saved", "SaveFailed"};
+    return (step >= 0 && step < 7) ? kNames[step] : "?";
+}
+
+bool CADApp::handleBackPressed()
+{
+    // Popup state is only reliable inside a frame, so the action is applied in renderImGui()
+    m_backPressed = true;
+    return true;
+}
+
+void CADApp::setExitStep(ExitStep step)
+{
+    m_exitStep = step;
+    LOGI("exit: step=%s dirty=%d", exitStepName(static_cast<int>(step)), m_dirty ? 1 : 0);
+    m_exitPopupNeedOpen = (step != ExitStep::None && step != ExitStep::Name);
+
+    if (step == ExitStep::Name)
     {
-        ImGui::OpenPopup("Confirm Exit");
-        m_exitConfirmNeedOpen = false;
+        openKeyboardPopup(
+            [this](bool applied)
+            {
+                if (!applied)
+                {
+                    setExitStep(ExitStep::Ask);
+                    return;
+                }
+                const std::string name = m_customFileName;
+                if (std::filesystem::exists("/sdcard/Download/" + name + ".mcad") ||
+                    std::filesystem::exists("/data/data/com.mobilecad/files/" + name + ".mcad"))
+                {
+                    setExitStep(ExitStep::ConfirmOverwrite);
+                }
+                else
+                {
+                    saveAndExit();
+                }
+            });
+    }
+    else if (step == ExitStep::Saved)
+    {
+        m_exitSavedTime = ImGui::GetTime();
+    }
+}
+
+// BACK inside the exit flow: one level back, or out of it. Applied by renderExitFlow() from
+// inside the step's modal so that the modal is closed too.
+void CADApp::exitStepBack()
+{
+    switch (m_exitStep)
+    {
+    case ExitStep::ConfirmOverwrite:
+        m_exitBackTarget = ExitStep::Name;
+        m_exitBackPending = true;
+        break;
+    case ExitStep::ConfirmDiscard:
+        m_exitBackTarget = ExitStep::Ask;
+        m_exitBackPending = true;
+        break;
+    case ExitStep::Ask:
+    case ExitStep::SaveFailed:
+        m_exitBackTarget = ExitStep::None;
+        m_exitBackPending = true;
+        break;
+    case ExitStep::Name:  // keyboard already closed: no modal to close
+        setExitStep(ExitStep::Ask);
+        break;
+    case ExitStep::Saved:  // already exiting
+    case ExitStep::None:
+        break;
+    }
+}
+
+void CADApp::saveAndExit()
+{
+    if (saveWorkspace())
+    {
+        setExitStep(ExitStep::Saved);
+    }
+    else
+    {
+        m_exitError = m_projectStatus.empty() ? "Save failed" : m_projectStatus;
+        setExitStep(ExitStep::SaveFailed);
+    }
+}
+
+// One centred modal per exit step, rendered at top level (never inside another window)
+void CADApp::renderExitFlow()
+{
+    const char* title = nullptr;
+    switch (m_exitStep)
+    {
+    case ExitStep::Ask:
+        title = "Exit MobileCAD?";
+        break;
+    case ExitStep::ConfirmOverwrite:
+        title = "Replace File?";
+        break;
+    case ExitStep::ConfirmDiscard:
+        title = "Discard Work?";
+        break;
+    case ExitStep::Saved:
+        title = "Saved";
+        break;
+    case ExitStep::SaveFailed:
+        title = "Save Failed";
+        break;
+    case ExitStep::None:
+    case ExitStep::Name:  // handled by the file-name keyboard popup
+        return;
+    }
+
+    if (m_exitPopupNeedOpen)
+    {
+        ImGui::OpenPopup(title);
+        m_exitPopupNeedOpen = false;
     }
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Confirm Exit", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::BeginPopupModal(title, nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
     {
-        ImGui::Text("Exit MobileCAD and return to Android?");
-        ImGui::Separator();
-        if (ImGui::Button("Yes, Exit", ImVec2(180, 0)))
+        return;
+    }
+
+    const ImVec2 btn(640.0f, ImGui::GetFrameHeight() * 1.6f);
+    ExitStep next = m_exitStep;
+    bool save = false;
+    bool exitNow = false;
+    ImGui::PushTextWrapPos(btn.x);
+
+    switch (m_exitStep)
+    {
+    case ExitStep::Ask:
+    {
+        const bool canSave = !m_objects.empty();
+        if (m_dirty && canSave)
         {
-            ImGui::CloseCurrentPopup();
-            if (m_exitCallback)
-            {
-                m_exitCallback();
-            }
+            ImGui::TextUnformatted("You have unsaved work.");
+            ImGui::Spacing();
+            if (ImGui::Button("Save & Exit", btn))
+                next = ExitStep::Name;
+            if (ImGui::Button("Exit without saving", btn))
+                next = ExitStep::ConfirmDiscard;
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(180, 0)))
+        else
         {
-            ImGui::CloseCurrentPopup();
+            ImGui::TextUnformatted(canSave ? "All work is saved." : "The scene is empty.");
+            ImGui::Spacing();
+            if (ImGui::Button("Exit", btn))
+                exitNow = true;
         }
-        ImGui::EndPopup();
+        if (ImGui::Button("Cancel", btn))
+            next = ExitStep::None;
+        break;
+    }
+    case ExitStep::ConfirmOverwrite:
+        ImGui::Text("%s.mcad already exists. Replace it?", m_customFileName);
+        ImGui::Spacing();
+        if (ImGui::Button("Replace", btn))
+            save = true;
+        if (ImGui::Button("Rename", btn))
+            next = ExitStep::Name;
+        break;
+    case ExitStep::ConfirmDiscard:
+        ImGui::TextUnformatted("Discard all unsaved work? This can't be undone.");
+        ImGui::Spacing();
+        if (ImGui::Button("Discard & Exit", btn))
+            exitNow = true;
+        if (ImGui::Button("Go back", btn))
+            next = ExitStep::Ask;
+        break;
+    case ExitStep::Saved:
+    {
+        size_t arrow = m_projectStatus.find("-> ");
+        if (arrow != std::string::npos)
+            ImGui::Text("Saved to %s", m_projectStatus.c_str() + arrow + 3);
+        else
+            ImGui::TextUnformatted(m_projectStatus.c_str());
+        ImGui::Dummy(ImVec2(btn.x, 1.0f));
+        if (ImGui::GetTime() - m_exitSavedTime >= 1.5)
+            exitNow = true;
+        break;
+    }
+    case ExitStep::SaveFailed:
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "%s", m_exitError.c_str());
+        ImGui::Spacing();
+        if (ImGui::Button("Try another name", btn))
+            next = ExitStep::Name;
+        if (ImGui::Button("Back to app", btn))
+            next = ExitStep::None;
+        break;
+    case ExitStep::None:
+    case ExitStep::Name:
+        break;
+    }
+
+    ImGui::PopTextWrapPos();
+    if (m_exitBackPending)
+    {
+        m_exitBackPending = false;
+        save = false;
+        exitNow = false;
+        next = m_exitBackTarget;
+    }
+    if (save || next != m_exitStep)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+
+    if (save)
+        saveAndExit();
+    else if (next != m_exitStep)
+        setExitStep(next);
+
+    if (exitNow && !m_exitCallbackFired)
+    {
+        // Explicit exit: the session is cleared so the next launch starts fresh
+        m_exitCallbackFired = true;
+        LOGI("exit: finishing with cleared session");
+        if (m_exitCallback)
+            m_exitCallback(true);
     }
 }
 

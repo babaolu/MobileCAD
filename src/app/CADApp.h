@@ -357,6 +357,7 @@ struct SessionState
     bool showSolid{true};
     bool showWireframe{false};
     bool vsync{true};
+    bool dirty{false};
 };
 
 class CADApp
@@ -401,7 +402,8 @@ class CADApp
     // Custom File Naming & Touch QWERTY Keyboard
     void setCustomFileName(const char* name);
     const char* getCustomFileName() const { return m_customFileName; }
-    void openKeyboardPopup();
+    // onDone(applied) runs when the popup closes: true after Apply Name, false on Cancel/BACK
+    void openKeyboardPopup(std::function<void(bool applied)> onDone = nullptr);
 
     // Architectural BIM & Blueprint controls
     bool isArchWallDrawMode() const { return m_archWallDrawMode; }
@@ -435,6 +437,15 @@ class CADApp
     void importSession(const SessionState& session);  // requires init() to have completed
     bool autosave(const std::string& path);
 
+    // Unsaved-work tracking: set by any scene edit, cleared by a successful save/load or a fresh
+    // default scene
+    bool isDirty() const { return m_dirty; }
+    void markDirty() { m_dirty = true; }
+
+    // Android BACK key: closes the top popup / steps back in the exit flow, or opens the exit flow.
+    // Returns true if consumed. Applied on the next frame.
+    bool handleBackPressed();
+
     // 3D Point-to-Point Caliper & Measurement controls
     bool isMeasureMode() const { return m_measureMode; }
     void setMeasureMode(bool enabled) { m_measureMode = enabled; }
@@ -465,7 +476,11 @@ class CADApp
         return fallback;
     }
 
-    void setExitCallback(std::function<void()> cb) { m_exitCallback = std::move(cb); }
+    // clearSession = true for an explicit exit (start fresh next launch); false keeps the session
+    void setExitCallback(std::function<void(bool clearSession)> cb)
+    {
+        m_exitCallback = std::move(cb);
+    }
 
     bool isVsyncEnabled() const { return m_vsync; }
     void setVsync(bool enabled)
@@ -539,7 +554,7 @@ class CADApp
     int m_selectedMeshFileIdx{0};
 
     // Lifecycle exit callback
-    std::function<void()> m_exitCallback;
+    std::function<void(bool clearSession)> m_exitCallback;
 
     // UI toolbar state
     bool m_showMenu{true};
@@ -648,7 +663,21 @@ class CADApp
     void renderNumpadPopup();
     void renderCompassGizmo();
     void renderHelpWindow();
-    void renderExitConfirmPopup();
+    // Explicit exit flow: ask to save or discard, then exit with a cleared session
+    enum class ExitStep
+    {
+        None,
+        Ask,
+        Name,
+        ConfirmOverwrite,
+        ConfirmDiscard,
+        Saved,
+        SaveFailed
+    };
+    void setExitStep(ExitStep step);
+    void exitStepBack();
+    void saveAndExit();
+    void renderExitFlow();
 
     // Touch window behaviour (call between Begin and End of the window)
     void keepCurrentWindowOnScreen();
@@ -666,13 +695,25 @@ class CADApp
     };
     NumpadState m_numpad;
     bool m_numpadNeedOpen{false};
-    bool m_exitConfirmNeedOpen{false};
+    ExitStep m_exitStep{ExitStep::None};
+    bool m_exitPopupNeedOpen{false};
+    bool m_exitBackPending{false};
+    ExitStep m_exitBackTarget{ExitStep::None};
+    bool m_exitCallbackFired{false};
+    double m_exitSavedTime{0.0};
+    std::string m_exitError;
+    bool m_dirty{false};
+    bool m_backPressed{false};
+    bool m_numpadCloseRequested{false};
+    bool m_keyboardCloseRequested{false};
 
     // Custom File Naming & On-Screen Touch QWERTY Keyboard state
     char m_customFileName[128]{"my_cad_project"};
     bool m_showKeyboardPopup{false};
     bool m_keyboardShift{false};
     std::string m_keyboardBuffer;
+    std::string m_keyboardError;
+    std::function<void(bool applied)> m_keyboardDone;
     bool m_keyboardNeedOpen{false};
     void renderKeyboardPopup();
 
