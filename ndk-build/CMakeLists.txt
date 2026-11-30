@@ -92,6 +92,8 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../external/manifold manifold EXCLU
 # ----------------------------------------------------------------------
 set(SOURCES
     ../src/main.cpp
+    ../src/platform/AndroidInsets.cpp
+    ../src/platform/TouchRouter.cpp
     ../src/app/CADApp.cpp
     ../src/app/CADAppRender.cpp
     ../src/app/CADAppScene.cpp
