@@ -4514,14 +4514,14 @@ void CADApp::renderImGui()
             }
             ImGui::PopStyleColor(2);
 
-            ImGui::SameLine();
+            sameLineOrWrap(toggleBtnW);
             if (ImGui::SmallButton(m_fullWidth ? "Compact" : "Full Width"))
             {
                 m_fullWidth = !m_fullWidth;
                 ImGui::SetWindowSize(ImVec2(m_fullWidth ? fullW : compactW, 0.0f));
             }
 
-            ImGui::SameLine();
+            sameLineOrWrap(hideBtnW);
             if (ImGui::SmallButton("Hide"))
             {
                 m_showMenu = false;
@@ -4686,8 +4686,10 @@ void CADApp::renderImGui()
                     float checkW = ImGui::GetFrameHeight();  // checkbox is a square frame
                     float nameBtnW =
                         availW - (roleBtnW + checkW + ImGui::GetStyle().ItemSpacing.x * 2.0f);
-                    if (nameBtnW < dp(43.0f))
-                        nameBtnW = dp(43.0f);
+                    // Too narrow for [x][name][role] on one line: role toggle goes under the name
+                    const bool roleOnOwnLine = nameBtnW < dp(60.0f);
+                    if (roleOnOwnLine)
+                        nameBtnW = availW - (checkW + ImGui::GetStyle().ItemSpacing.x);
 
                     for (size_t i = 0; i < m_objects.size(); ++i)
                     {
@@ -4714,7 +4716,11 @@ void CADApp::renderImGui()
                         {
                             ImGui::PopStyleColor();
                         }
-                        ImGui::SameLine();
+                        if (roleOnOwnLine)
+                            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + checkW +
+                                                 ImGui::GetStyle().ItemSpacing.x);
+                        else
+                            ImGui::SameLine();
 
                         // 3. Role toggle: [+ve Solid] vs [-ve Cut]
                         if (obj.isNegative)
