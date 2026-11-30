@@ -3960,17 +3960,23 @@ void CADApp::renderHelpWindow()
 
     ImGui::PushTextWrapPos(0.0f);
 
-    // Header & Quick Close Button
-    ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
-                       "MobileCAD Studio v1.2.0 - In-App User Guide");
-    ImGui::SameLine();
+    // Header & Quick Close Button (right-aligned; own line when the title leaves no room)
     float closeBtnW =
         ImGui::CalcTextSize("Close Guide").x + ImGui::GetStyle().FramePadding.x * 2.0f;
     float rightEdge = ImGui::GetWindowContentRegionMax().x;
     float closeTargetX = rightEdge - closeBtnW;
-    if (ImGui::GetCursorPosX() < closeTargetX)
+    const char* helpTitle = "MobileCAD Studio v1.2.0 - In-App User Guide";
+    if (ImGui::GetCursorPosX() + ImGui::CalcTextSize(helpTitle).x +
+            ImGui::GetStyle().ItemSpacing.x <=
+        closeTargetX)
     {
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", helpTitle);
         ImGui::SameLine(closeTargetX);
+    }
+    else
+    {
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", helpTitle);
+        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), closeTargetX));
     }
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.20f, 0.20f, 0.90f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.28f, 0.28f, 1.0f));
@@ -3987,8 +3993,8 @@ void CADApp::renderHelpWindow()
     ImGui::Separator();
 
     // Toggle: [x] Expand All Sections
-    ImGui::Checkbox("Expand All Sections (Continuous Scroll)", &m_helpExpandAll);
-    ImGui::SameLine();
+    wrapCheckbox("Expand All Sections (Continuous Scroll)", &m_helpExpandAll);
+    sameLineOrWrap(ImGui::CalcTextSize("| Category Tabs:").x);
     ImGui::TextDisabled("| Category Tabs:");
 
     const char* tabNames[] = {"1. Viewport",     "2. UI & Numpad",    "3. Assembly",
