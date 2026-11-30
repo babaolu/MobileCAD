@@ -4408,28 +4408,32 @@ void CADApp::renderImGui()
             std::string undoLabel = "< Undo (" + std::to_string(m_undoStack.size()) + ")";
             std::string redoLabel = "Redo (" + std::to_string(m_redoStack.size()) + ") >";
 
-            if (m_undoStack.empty())
+            // Latch before the buttons: undo()/redo() change the stacks mid-frame, and
+            // Begin/EndDisabled must pair up
+            const bool undoDisabled = m_undoStack.empty();
+            const bool redoDisabled = m_redoStack.empty();
+            if (undoDisabled)
                 ImGui::BeginDisabled();
             if (ImGui::Button(undoLabel.c_str(), ImVec2(historyBtnW, 0.0f)))
             {
                 undo();
             }
-            if (m_undoStack.empty())
+            if (undoDisabled)
                 ImGui::EndDisabled();
 
             ImGui::SameLine();
 
-            if (m_redoStack.empty())
+            if (redoDisabled)
                 ImGui::BeginDisabled();
             if (ImGui::Button(redoLabel.c_str(), ImVec2(historyBtnW, 0.0f)))
             {
                 redo();
             }
-            if (m_redoStack.empty())
+            if (redoDisabled)
                 ImGui::EndDisabled();
 
             // 3. Scene Assembly Section
-            if (ImGui::CollapsingHeader("Scene Assembly", ImGuiTreeNodeFlags_DefaultOpen))
+            if (sectionHeader("Scene Assembly", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 if (ImGui::Button("+ Add Part"))
                 {
