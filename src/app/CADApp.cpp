@@ -21,10 +21,13 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
 namespace app
 {
+
+using namespace ui;  // layout helpers (ui/UiWidgets.h)
 
 // Fallback on-screen limits (px) for the floating ImGui windows when the system-bar insets are
 // unknown: below the status bar, clear of the side edges, and above the navigation bar (135 px
@@ -1393,143 +1396,6 @@ CADApp::Vec3Target CADApp::objectTarget(size_t objIndex, utils::math::Vec3f Scen
 {
     return [this, objIndex, field]() -> utils::math::Vec3f*
     { return objIndex < m_objects.size() ? &(m_objects[objIndex].*field) : nullptr; };
-}
-
-// SameLine() if an item of width `nextW` still fits on the current line, else start a new line
-static void sameLineOrWrap(float nextW)
-{
-    ImGui::SameLine();
-    if (ImGui::GetContentRegionAvail().x < nextW)
-        ImGui::NewLine();
-}
-
-// CollapsingHeader whose title wraps inside the header when it is wider than the window (a long
-// title at a large UI size would otherwise widen the window content). Same ID as
-// ImGui::CollapsingHeader(label), so the open state is shared.
-static bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0)
-{
-    const ImGuiStyle& st = ImGui::GetStyle();
-    const float textX = ImGui::GetFontSize() + st.FramePadding.x * 3.0f;  // arrow + spacing
-    const float avail = ImGui::GetContentRegionAvail().x;
-    if (textX + ImGui::CalcTextSize(label, nullptr, true).x + st.FramePadding.x <= avail)
-        return ImGui::CollapsingHeader(label, flags);
-
-    const ImGuiID id = ImGui::GetID(label);
-    const bool open =
-        ImGui::TreeNodeBehavior(id, flags | ImGuiTreeNodeFlags_CollapsingHeader, "##");
-    const ImVec2 rmin = ImGui::GetItemRectMin();
-    const ImVec2 rmax = ImGui::GetItemRectMax();
-    const float wrapW = std::max(1.0f, (rmax.x - rmin.x) - textX - st.FramePadding.x);
-    const char* labelEnd = ImGui::FindRenderedTextEnd(label);
-    const ImVec2 ts = ImGui::CalcTextSize(label, labelEnd, false, wrapW);
-    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
-                                        ImVec2(rmin.x + textX, (rmin.y + rmax.y - ts.y) * 0.5f),
-                                        ImGui::GetColorU32(ImGuiCol_Text), label, labelEnd, wrapW);
-    return open;
-}
-
-// Checkbox whose label wraps when it is wider than the window; tapping the text still toggles it
-static bool wrapCheckbox(const char* label, bool* v)
-{
-    const ImGuiStyle& st = ImGui::GetStyle();
-    const float boxW = ImGui::GetFrameHeight() + st.ItemInnerSpacing.x;
-    if (boxW + ImGui::CalcTextSize(label, nullptr, true).x <= ImGui::GetContentRegionAvail().x)
-        return ImGui::Checkbox(label, v);
-
-    ImGui::PushID(label);
-    bool changed = ImGui::Checkbox("##box", v);
-    ImGui::PopID();
-    ImGui::SameLine(0.0f, st.ItemInnerSpacing.x);
-    ImGui::AlignTextToFramePadding();
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
-    ImGui::PopTextWrapPos();
-    if (ImGui::IsItemClicked())
-    {
-        *v = !*v;
-        changed = true;
-    }
-    return changed;
-}
-
-// Combo wide enough for its longest option; the label goes on its own line when it doesn't fit
-// beside the combo
-static bool fittedCombo(const char* label, int* current, const char* const items[], int count)
-{
-    const ImGuiStyle& st = ImGui::GetStyle();
-    float itemsW = 0.0f;
-    for (int i = 0; i < count; ++i)
-        itemsW = std::max(itemsW, ImGui::CalcTextSize(items[i]).x);
-    const float comboW = itemsW + st.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
-    const float labelW = ImGui::CalcTextSize(label, nullptr, true).x;
-    const float avail = ImGui::GetContentRegionAvail().x;
-    if (std::max(comboW, avail * 0.6f) + st.ItemInnerSpacing.x + labelW <= avail)
-    {
-        ImGui::SetNextItemWidth(avail - st.ItemInnerSpacing.x - labelW);
-        return ImGui::Combo(label, current, items, count);
-    }
-    ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::PushID(label);
-    bool changed = ImGui::Combo("##combo", current, items, count);
-    ImGui::PopID();
-    return changed;
-}
-
-// Full-width button whose label breaks onto more lines when it is wider than the button. The
-// "###" suffix keeps the widget ID equal to the original label.
-static bool fillButton(const char* label)
-{
-    const char* labelEnd = ImGui::FindRenderedTextEnd(label);
-    const float maxW = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2.0f;
-    if (ImGui::CalcTextSize(label, labelEnd).x <= maxW)
-        return ImGui::Button(label, ImVec2(-1.0f, 0.0f));
-
-    std::string wrapped;
-    std::string line;
-    const std::string text(label, labelEnd);
-    size_t pos = 0;
-    while (pos < text.size())
-    {
-        size_t next = text.find(' ', pos);
-        std::string word =
-            text.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
-        std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && ImGui::CalcTextSize(candidate.c_str()).x > maxW)
-        {
-            wrapped += line + "\n";
-            line = word;
-        }
-        else
-        {
-            line = candidate;
-        }
-        pos = next == std::string::npos ? text.size() : next + 1;
-    }
-    wrapped += line;
-    wrapped += "###";
-    wrapped += label;
-    return ImGui::Button(wrapped.c_str(), ImVec2(-1.0f, 0.0f));
-}
-
-static float buttonWidth(const char* label)
-{
-    return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-}
-
-static float checkboxWidth(const char* label)
-{
-    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
-           ImGui::CalcTextSize(label, nullptr, true).x;
-}
-
-// Width of a value box that can show any of `texts` without clipping
-static float valueBoxWidth(std::initializer_list<const char*> texts)
-{
-    float w = 0.0f;
-    for (const char* t : texts)
-        w = std::max(w, ImGui::CalcTextSize(t).x);
-    return w + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
 // [label]  [-][value][+], right-aligned; moves to its own line when label + control don't fit.

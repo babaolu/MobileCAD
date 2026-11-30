@@ -1,0 +1,27 @@
+#pragma once
+
+// Touch-friendly ImGui layout helpers shared by the CADApp panels and controls (UiWidgets.cpp)
+
+#include <initializer_list>
+
+#include "imgui.h"
+
+namespace app::ui
+{
+
+// SameLine() if an item of width nextW still fits on the current line, else a new line
+void sameLineOrWrap(float nextW);
+// CollapsingHeader whose title wraps when wider than the window (same ID as CollapsingHeader)
+bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0);
+// Checkbox whose label wraps when wider than the window
+bool wrapCheckbox(const char* label, bool* v);
+// Combo at least as wide as its longest option; label on its own line if it doesn't fit
+bool fittedCombo(const char* label, int* current, const char* const items[], int count);
+// Full-width button whose label breaks onto more lines when needed
+bool fillButton(const char* label);
+float buttonWidth(const char* label);
+float checkboxWidth(const char* label);
+// Width of a value box that can show any of `texts` without clipping
+float valueBoxWidth(std::initializer_list<const char*> texts);
+
+}  // namespace app::ui
