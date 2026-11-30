@@ -3545,6 +3545,42 @@ static bool fittedCombo(const char* label, int* current, const char* const items
     return changed;
 }
 
+// Full-width button whose label breaks onto more lines when it is wider than the button. The
+// "###" suffix keeps the widget ID equal to the original label.
+static bool fillButton(const char* label)
+{
+    const char* labelEnd = ImGui::FindRenderedTextEnd(label);
+    const float maxW = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2.0f;
+    if (ImGui::CalcTextSize(label, labelEnd).x <= maxW)
+        return ImGui::Button(label, ImVec2(-1.0f, 0.0f));
+
+    std::string wrapped;
+    std::string line;
+    const std::string text(label, labelEnd);
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+        size_t next = text.find(' ', pos);
+        std::string word = text.substr(pos, next == std::string::npos ? std::string::npos
+                                                                     : next - pos);
+        std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && ImGui::CalcTextSize(candidate.c_str()).x > maxW)
+        {
+            wrapped += line + "\n";
+            line = word;
+        }
+        else
+        {
+            line = candidate;
+        }
+        pos = next == std::string::npos ? text.size() : next + 1;
+    }
+    wrapped += line;
+    wrapped += "###";
+    wrapped += label;
+    return ImGui::Button(wrapped.c_str(), ImVec2(-1.0f, 0.0f));
+}
+
 static float buttonWidth(const char* label)
 {
     return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -4465,6 +4501,8 @@ void CADApp::renderImGui()
         if (ImGui::Begin("MobileCAD Studio", &m_showMenu, ImGuiWindowFlags_NoCollapse))
         {
             keepCurrentWindowOnScreen();
+            // All text in the menu wraps at the window edge (narrow Compact / large UI sizes)
+            ImGui::PushTextWrapPos(0.0f);
 
             // 1. Performance & Stats
             float fps = ImGui::GetIO().Framerate;
@@ -4839,7 +4877,7 @@ void CADApp::renderImGui()
                 {
                     ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f),
                                        "Tap ground plane to stamp shape at coordinate");
-                    if (ImGui::Button("Stamp Shape at Origin (0,0)", ImVec2(-1.0f, 0.0f)))
+                    if (fillButton("Stamp Shape at Origin (0,0)"))
                     {
                         switch (m_sketchTool)
                         {
@@ -4908,7 +4946,7 @@ void CADApp::renderImGui()
                 {
                     ImGui::BeginDisabled();
                 }
-                if (ImGui::Button("Extrude Profile to 3D Part", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Extrude Profile to 3D Part"))
                 {
                     extrudeSketchToPart();
                 }
@@ -4928,7 +4966,7 @@ void CADApp::renderImGui()
                 {
                     ImGui::BeginDisabled();
                 }
-                if (ImGui::Button("Revolve Profile to 3D Part (Lathe)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Revolve Profile to 3D Part (Lathe)"))
                 {
                     revolveSketchToPart();
                 }
@@ -5344,7 +5382,7 @@ void CADApp::renderImGui()
                 wrapCheckbox("3D Measure Mode (Tap 2 Surface Points)", &m_measureMode);
                 wrapCheckbox("Snap to Exact Mesh Corners/Vertices", &m_measureSnapVertex);
 
-                if (ImGui::Button("Clear Measurement", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Clear Measurement"))
                 {
                     clearMeasurement();
                 }
@@ -5512,7 +5550,7 @@ void CADApp::renderImGui()
                     rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
                 }
 
-                if (ImGui::Button("+ Gabled Roof (4.5x6m)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("+ Gabled Roof (4.5x6m)"))
                 {
                     pushUndoState();
                     for (auto& o : m_objects)
@@ -5560,9 +5598,8 @@ void CADApp::renderImGui()
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
                                    "Architectural Blueprint Plan View:");
-                if (ImGui::Button(m_archBlueprintMode ? "Exit 2D Blueprint Plan View"
-                                                      : "Toggle 2D Blueprint Plan View",
-                                  ImVec2(-1.0f, 0.0f)))
+                if (fillButton(m_archBlueprintMode ? "Exit 2D Blueprint Plan View"
+                                                      : "Toggle 2D Blueprint Plan View"))
                 {
                     m_archBlueprintMode = !m_archBlueprintMode;
                     if (m_archBlueprintMode)
@@ -5591,19 +5628,19 @@ void CADApp::renderImGui()
                 ImGui::PopStyleColor();
                 ImGui::Separator();
 
-                if (ImGui::Button("Save Workspace (.mcad)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Save Workspace (.mcad)"))
                 {
                     saveWorkspace();
                 }
-                if (ImGui::Button("Load Workspace (.mcad)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Load Workspace (.mcad)"))
                 {
                     loadWorkspace();
                 }
-                if (ImGui::Button("Save Extended CAD/BIM (.mcadx)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Save Extended CAD/BIM (.mcadx)"))
                 {
                     saveMCADX();
                 }
-                if (ImGui::Button("Load Extended (.mcadx)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Load Extended (.mcadx)"))
                 {
                     loadMCADX();
                 }
@@ -5616,19 +5653,19 @@ void CADApp::renderImGui()
                                     m_customFileName);
 
                 ImGui::Separator();
-                if (ImGui::Button("Export Binary STL (.stl)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Export Binary STL (.stl)"))
                 {
                     exportSTL();
                 }
-                if (ImGui::Button("Export Wavefront OBJ (.obj)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Export Wavefront OBJ (.obj)"))
                 {
                     exportOBJ();
                 }
-                if (ImGui::Button("Export ISO STEP (.step)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Export ISO STEP (.step)"))
                 {
                     exportSTEP();
                 }
-                if (ImGui::Button("Export AutoCAD DXF (.dxf)", ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Export AutoCAD DXF (.dxf)"))
                 {
                     exportDXF();
                 }
@@ -5642,8 +5679,7 @@ void CADApp::renderImGui()
 
                 ImGui::Separator();
                 ImGui::Text("File Scanner & Project Loader:");
-                if (ImGui::Button("Scan /sdcard/Download/ for Projects & Meshes",
-                                  ImVec2(-1.0f, 0.0f)))
+                if (fillButton("Scan /sdcard/Download/ for Projects & Meshes"))
                 {
                     refreshDiscoveredFiles();
                 }
@@ -5669,7 +5705,7 @@ void CADApp::renderImGui()
 
                     fittedCombo("Files", &m_selectedMeshFileIdx, fileItems.data(),
                                  static_cast<int>(fileItems.size()));
-                    if (ImGui::Button("Load Selected Project / Mesh", ImVec2(-1.0f, 0.0f)))
+                    if (fillButton("Load Selected Project / Mesh"))
                     {
                         if (m_selectedMeshFileIdx >= 0 &&
                             m_selectedMeshFileIdx < static_cast<int>(m_discoveredMeshFiles.size()))
@@ -5704,7 +5740,7 @@ void CADApp::renderImGui()
             ImGui::Separator();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.48f, 0.88f, 0.90f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.58f, 0.98f, 1.0f));
-            if (ImGui::Button("? Help & User Guide", ImVec2(-1.0f, 0.0f)))
+            if (fillButton("? Help & User Guide"))
             {
                 m_showHelpWindow = true;
             }
@@ -5715,12 +5751,13 @@ void CADApp::renderImGui()
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.18f, 0.18f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.25f, 0.25f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.12f, 0.12f, 1.0f));
-            if (ImGui::Button("Exit App", ImVec2(-1.0f, 0.0f)))
+            if (fillButton("Exit App"))
             {
                 setExitStep(ExitStep::Ask);
             }
             ImGui::PopStyleColor(3);
 
+            ImGui::PopTextWrapPos();
             applyTouchDragScroll();
         }
         ImGui::End();
