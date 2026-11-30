@@ -21,6 +21,8 @@ bash scripts/build_apk.sh
 ```
 Don't run termux-fix-shebang on tracked scripts.
 
+On the x86_64 laptop use `scripts/build_laptop.sh [--install]` instead: CI-style NDK cross build + package + 16 KB align + sign (`--install` presses HOME first, then `adb install -r` and launches). It runs `fetch_deps.sh`, signs with `${MOBILECAD_KEYSTORE:-debug.keystore}` and refuses to run without that key (it never generates one).
+
 ## Dependencies
 
 Dear ImGui, Manifold and Vulkan-Headers are pinned to exact commits in `scripts/deps.lock` and fetched into `external/` (gitignored) by `scripts/fetch_deps.sh`. `build_apk.sh` and the release workflow both run it; it is idempotent and refuses to touch a checkout with local edits. Never `git clone` a branch tip into `external/` — Manifold's latest API does not compile with this code.
