@@ -103,6 +103,7 @@ set(SOURCES
     ../src/ui/Overlays.cpp
     ../src/ui/PanelHelp.cpp
     ../src/ui/PanelMain.cpp
+    ../src/app/CADAppInput.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp
