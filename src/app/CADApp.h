@@ -329,6 +329,16 @@ class CADApp
 
     // UI & Rendering
     void renderImGui();
+    // renderImGui() main-menu sections, drawn in this order inside "MobileCAD Studio"
+    void renderMenuHeader(float fullW, float compactW);  // stats, camera presets, undo/redo
+    void renderSceneAssemblySection();
+    void renderSketchSection();
+    void renderSelectedPartSection();  // Transform Inspector, Parameters & CSG, Material
+    void renderCaliperSection();
+    void renderDisplaySection();
+    void renderBimSection();
+    void renderProjectSection();
+    void renderHelpExitButtons();
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
 
     // Direct Numeric & Keypad helpers.
