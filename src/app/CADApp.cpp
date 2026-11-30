@@ -4485,8 +4485,13 @@ void CADApp::renderImGui()
         const ImGuiStyle& menuStyle = ImGui::GetStyle();
         const float widestComboW = ImGui::CalcTextSize("Default (Multi-Face)").x +
                                    menuStyle.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+        // ...and for the widest stepper: [-][360.0 deg][+] with touch-size buttons
+        const float widestStepperW = touchTarget() * 2.0f + menuStyle.ItemSpacing.x * 2.0f +
+                                     ImGui::CalcTextSize("360.0 deg").x +
+                                     menuStyle.FramePadding.x * 2.0f;
         const float compactW = std::min(
-            fullW, std::max(dp(185.0f), widestComboW + menuStyle.WindowPadding.x * 2.0f +
+            fullW, std::max(dp(185.0f), std::max(widestComboW, widestStepperW) +
+                                            menuStyle.WindowPadding.x * 2.0f +
                                             menuStyle.ScrollbarSize));
 
         ImGui::SetNextWindowPos(areaMin, ImGuiCond_FirstUseEver);
