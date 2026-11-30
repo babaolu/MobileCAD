@@ -32,10 +32,20 @@ MobileCAD/
 │   ├── CMakeLists.txt         # Primary NDK CMake config (compiler-rt, 16 KB alignment, libc++ paths)
 │   └── AndroidManifest.xml    # Canonical APK manifest (hasCode=true, Vulkan 1.3/1.4, portrait)
 ├── src/
-│   ├── main.cpp               # NDK entry point (android_main + event loop + touch/stylus routing)
+│   ├── main.cpp               # NDK entry point (android_main, lifecycle/session/autosave, event loop)
+│   ├── platform/
+│   │   ├── AndroidInsets.h/cpp # System-bar + cutout insets via JNI
+│   │   └── TouchRouter.h/cpp  # Per-gesture touch ownership (menu vs canvas)
 │   ├── app/
 │   │   ├── CADApp.h           # Main application class orchestrator
-│   │   └── CADApp.cpp         # Init, resize, teardown, drawFrame, and procedural CAD cube
+│   │   ├── CADApp.cpp         # Core: init, teardown, undo/redo history, session, autosave
+│   │   ├── CADAppRender.cpp   # Vulkan setup, resize, drawFrame, recordCommandBuffer
+│   │   ├── CADAppScene.cpp    # Geometry rebuilds, materials, CSG, sketch, wall chain
+│   │   ├── CADAppIO.cpp       # Export, .mcad/.mcadx save/load, mesh import
+│   │   ├── CADAppInput.cpp    # onTouchEvent handlers and per-mode tap dispatch
+│   │   └── CADAppInternal.h   # LOG macros + shared declarations
+│   ├── scene/SceneTypes.h     # Scene object, params, history and session types
+│   ├── ui/                    # ImGui: UiWidgets, UiControls, UiStyle, PanelMain, PanelHelp, Popups, Overlays
 │   ├── rendering/
 │   │   ├── VulkanContext.h/cpp # VkInstance, VkDevice, VkSurfaceKHR, VkQueue, sync ring (2 frames)
 │   │   ├── Swapchain.h/cpp    # Swapchain management + D32_SFLOAT depth buffer & depth image view

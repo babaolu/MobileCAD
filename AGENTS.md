@@ -110,8 +110,29 @@ Key logcat milestones (in order):
 
 ```
 src/
-├── main.cpp                                  # NDK entry — android_main
-├── app/CADApp.{h,cpp}                        # Rendering orchestrator (init/drawFrame/onWindowResized/cleanup)
+├── main.cpp                                  # NDK entry — android_main, lifecycle/session/autosave, BACK key, event loop
+├── platform/
+│   ├── AndroidInsets.{h,cpp}                 # System-bar + cutout insets via JNI (retried until the view is attached)
+│   └── TouchRouter.{h,cpp}                   # Per-gesture touch ownership (ImGui menu vs 3D canvas), CANCEL/POINTER_UP
+├── app/
+│   ├── CADApp.h                              # CADApp class (all members)
+│   ├── CADApp.cpp                            # Core: ctor/dtor, init, cleanup, undo/redo history, session export/import, autosave
+│   ├── CADAppRender.cpp                      # Vulkan setup (swapchain, render pass, pipelines), drawFrame, recordCommandBuffer, resize
+│   ├── CADAppScene.cpp                       # Geometry rebuilds, materials, CSG, sketch extrude/revolve, wall chain
+│   ├── CADAppIO.cpp                          # STL/OBJ/STEP/DXF export, .mcad/.mcadx save/load, mesh import
+│   ├── CADAppInput.cpp                       # onTouchEvent: per-action handlers + per-mode tap dispatch
+│   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
+├── scene/SceneTypes.h                        # PrimitiveParams, SceneObject, HistoryState, SessionState, ...
+├── ui/
+│   ├── UiWidgets.{h,cpp}                     # app::ui layout helpers (wrapping headers/checkboxes/combos/buttons)
+│   ├── UiControls.cpp                        # Steppers, numeric/int/Vec3 controls, numpad targets
+│   ├── UiStyle.cpp                           # ImGui init, font, dp scale, UI prefs, safe area, window clamp, drag-scroll
+│   ├── PanelMain.cpp                         # renderImGui + one function per menu section
+│   ├── PanelHelp.cpp                         # Help & User Guide window
+│   ├── Popups.cpp                            # Numpad, file-name keyboard, exit flow
+│   └── Overlays.cpp                          # Compass, caliper and blueprint overlays
+├── io/                                       # SceneSerializer (.mcad), ArchFormat (.mcadx), exporters, importer
+├── geometry/Primitives.h                     # Mesh/manifold builders
 ├── rendering/
 │   ├── VulkanContext.{h,cpp}                 # VkInstance, device, surface, command pool, sync ring (2 frames, kMaxFrames=2)
 │   ├── Swapchain.{h,cpp}                     # VkSwapchainKHR & D32_SFLOAT depth buffer (recreated on resize)

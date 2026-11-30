@@ -98,6 +98,7 @@ set(SOURCES
     ../src/app/CADAppRender.cpp
     ../src/app/CADAppScene.cpp
     ../src/app/CADAppIO.cpp
+    ../src/app/CADAppInput.cpp
     ../src/ui/UiWidgets.cpp
     ../src/ui/UiControls.cpp
     ../src/ui/UiStyle.cpp
@@ -105,7 +106,6 @@ set(SOURCES
     ../src/ui/Overlays.cpp
     ../src/ui/PanelHelp.cpp
     ../src/ui/PanelMain.cpp
-    ../src/app/CADAppInput.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp

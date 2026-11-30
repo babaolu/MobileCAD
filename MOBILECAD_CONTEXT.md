@@ -135,8 +135,13 @@ adb logcat -v threadtime | grep MobileCAD:
 | Path | Purpose |
 |------|---------|
 | `ndk-build/CMakeLists.txt` | Primary CMake entry (vk_video copy, find_package, link opts) |
-| `src/main.cpp` | NDK entry point, event loop, logging |
-| `src/app/CADApp.cpp` / `.h` | CADApp (Vulkan init, drawFrame, onWindowResized, cleanup) |
+| `src/main.cpp` | NDK entry point, lifecycle/session/autosave, event loop, logging |
+| `src/platform/` | AndroidInsets (JNI system-bar insets), TouchRouter (menu vs canvas gesture ownership) |
+| `src/app/CADApp.cpp` / `.h` | CADApp core (init, cleanup, history, session, autosave) |
+| `src/app/CADAppRender.cpp` | Vulkan setup, drawFrame, recordCommandBuffer, onWindowResized |
+| `src/app/CADAppScene.cpp` / `CADAppIO.cpp` / `CADAppInput.cpp` | Scene editing / file I/O / touch handling |
+| `src/scene/SceneTypes.h` | Scene, history and session data types |
+| `src/ui/` | ImGui panels, popups, overlays, controls, style |
 | `src/rendering/VulkanContext.cpp` / `.h` | VulkanContext (instance, device, surface, queues) |
 | `src/rendering/Swapchain.cpp` / `.h` | Swapchain creation and management |
 | `src/rendering/Pipeline.cpp` / `.h` | Shader loading and module creation |
@@ -249,8 +254,13 @@ adb logcat -v threadtime | grep MobileCAD:
 | Path | Purpose |
 |------|---------|
 | `ndk-build/CMakeLists.txt` | Primary CMake entry (vk_video copy, find_package, link opts) |
-| `src/main.cpp` | NDK entry point, event loop, logging |
-| `src/app/CADApp.cpp` / `.h` | CADApp (Vulkan init, drawFrame, onWindowResized, cleanup) |
+| `src/main.cpp` | NDK entry point, lifecycle/session/autosave, event loop, logging |
+| `src/platform/` | AndroidInsets (JNI system-bar insets), TouchRouter (menu vs canvas gesture ownership) |
+| `src/app/CADApp.cpp` / `.h` | CADApp core (init, cleanup, history, session, autosave) |
+| `src/app/CADAppRender.cpp` | Vulkan setup, drawFrame, recordCommandBuffer, onWindowResized |
+| `src/app/CADAppScene.cpp` / `CADAppIO.cpp` / `CADAppInput.cpp` | Scene editing / file I/O / touch handling |
+| `src/scene/SceneTypes.h` | Scene, history and session data types |
+| `src/ui/` | ImGui panels, popups, overlays, controls, style |
 | `src/rendering/VulkanContext.cpp` / `.h` | VulkanContext (instance, device, surface, queues) |
 | `src/rendering/Swapchain.cpp` / `.h` | Swapchain creation and management |
 | `src/rendering/Pipeline.cpp` / `.h` | Shader loading and module creation |
