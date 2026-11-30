@@ -508,9 +508,9 @@ class CADApp
     // UI scale: every UI length goes through dp(); effective scale = density scale x user UI size
     float dp(float v) const { return v * m_uiScale; }
     float touchTarget() const { return dp(44.0f); }  // minimum touch target edge
-    void setDensityScale(float densityScale);         // applied before the next frame
-    void setUiSize(float size);                       // user UI size; saved to ui_prefs.txt
-    void saveUiLayout() const;                        // write imgui.ini (window positions/sizes)
+    void setDensityScale(float densityScale);        // applied before the next frame
+    void setUiSize(float size);                      // user UI size; saved to ui_prefs.txt
+    void saveUiLayout() const;                       // write imgui.ini (window positions/sizes)
 
     // System-bar / display-cutout insets in px (from the host); windows stay inside them
     struct SafeInsets

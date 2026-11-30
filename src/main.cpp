@@ -120,13 +120,13 @@ static bool querySafeInsets(android_app* app, app::CADApp::SafeInsets& out, int*
         return false;
 
     bool ok = false;
-    jobject window = callObjectMethod(env, app->activity->clazz, "getWindow",
-                                      "()Landroid/view/Window;");
+    jobject window =
+        callObjectMethod(env, app->activity->clazz, "getWindow", "()Landroid/view/Window;");
     jobject decor =
         window ? callObjectMethod(env, window, "getDecorView", "()Landroid/view/View;") : nullptr;
-    jobject insets = decor ? callObjectMethod(env, decor, "getRootWindowInsets",
-                                              "()Landroid/view/WindowInsets;")
-                           : nullptr;
+    jobject insets =
+        decor ? callObjectMethod(env, decor, "getRootWindowInsets", "()Landroid/view/WindowInsets;")
+              : nullptr;
     if (insets)
     {
         *decorW = callIntMethod(env, decor, "getWidth");
@@ -144,22 +144,22 @@ static bool querySafeInsets(android_app* app, app::CADApp::SafeInsets& out, int*
                 jint mask = env->CallStaticIntMethod(typeCls, sysBars) |
                             env->CallStaticIntMethod(typeCls, cutout);
                 jclass insetsCls = env->GetObjectClass(insets);
-                jmethodID getInsets = env->GetMethodID(insetsCls, "getInsets",
-                                                       "(I)Landroid/graphics/Insets;");
+                jmethodID getInsets =
+                    env->GetMethodID(insetsCls, "getInsets", "(I)Landroid/graphics/Insets;");
                 jobject r = (!jniFailed(env) && getInsets)
                                 ? env->CallObjectMethod(insets, getInsets, mask)
                                 : nullptr;
                 if (!jniFailed(env) && r)
                 {
                     jclass rc = env->GetObjectClass(r);
-                    out.left = static_cast<float>(
-                        env->GetIntField(r, env->GetFieldID(rc, "left", "I")));
+                    out.left =
+                        static_cast<float>(env->GetIntField(r, env->GetFieldID(rc, "left", "I")));
                     out.top =
                         static_cast<float>(env->GetIntField(r, env->GetFieldID(rc, "top", "I")));
-                    out.right = static_cast<float>(
-                        env->GetIntField(r, env->GetFieldID(rc, "right", "I")));
-                    out.bottom = static_cast<float>(
-                        env->GetIntField(r, env->GetFieldID(rc, "bottom", "I")));
+                    out.right =
+                        static_cast<float>(env->GetIntField(r, env->GetFieldID(rc, "right", "I")));
+                    out.bottom =
+                        static_cast<float>(env->GetIntField(r, env->GetFieldID(rc, "bottom", "I")));
                     ok = !jniFailed(env);
                     env->DeleteLocalRef(rc);
                     env->DeleteLocalRef(r);

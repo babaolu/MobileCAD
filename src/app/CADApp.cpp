@@ -2378,8 +2378,9 @@ void CADApp::renderCaliperOverlay()
         drawList->AddCircleFilled(screenA, dp(3.0f), IM_COL32(255, 60, 180, 255));
         drawList->AddCircle(screenA, dp(4.5f), IM_COL32(255, 255, 255, 240), 20, dp(0.9f));
         drawList->AddCircle(screenA, dp(6.0f), IM_COL32(255, 60, 180, 120), 20, dp(0.5f));
-        drawList->AddText(ImVec2(screenA.x + dp(6.0f), screenA.y - dp(4.0f) - ImGui::GetFontSize() * 0.5f),
-                          IM_COL32(255, 255, 255, 255), "Point A");
+        drawList->AddText(
+            ImVec2(screenA.x + dp(6.0f), screenA.y - dp(4.0f) - ImGui::GetFontSize() * 0.5f),
+            IM_COL32(255, 255, 255, 255), "Point A");
     }
 
     if (m_measurePointCount >= 2)
@@ -2395,7 +2396,7 @@ void CADApp::renderCaliperOverlay()
             drawList->AddCircle(screenB, dp(6.0f), IM_COL32(40, 220, 255, 120), 20, dp(0.5f));
             drawList->AddText(
                 ImVec2(screenB.x + dp(6.0f), screenB.y - dp(4.0f) - ImGui::GetFontSize() * 0.5f),
-                              IM_COL32(255, 255, 255, 255), "Point B");
+                IM_COL32(255, 255, 255, 255), "Point B");
         }
 
         if (visA && visB)
@@ -3399,10 +3400,11 @@ void CADApp::renderArchBlueprintOverlay()
             // Label box sized from the text
             const ImVec2 dimSize = ImGui::CalcTextSize(dimStr);
             const ImVec2 dimPad(dp(2.0f), dp(1.0f));
-            drawList->AddRectFilled(
-                ImVec2(smMid.x - dimSize.x * 0.5f - dimPad.x, smMid.y - dimSize.y * 0.5f - dimPad.y),
-                ImVec2(smMid.x + dimSize.x * 0.5f + dimPad.x, smMid.y + dimSize.y * 0.5f + dimPad.y),
-                IM_COL32(15, 20, 30, 220), dp(1.4f));
+            drawList->AddRectFilled(ImVec2(smMid.x - dimSize.x * 0.5f - dimPad.x,
+                                           smMid.y - dimSize.y * 0.5f - dimPad.y),
+                                    ImVec2(smMid.x + dimSize.x * 0.5f + dimPad.x,
+                                           smMid.y + dimSize.y * 0.5f + dimPad.y),
+                                    IM_COL32(15, 20, 30, 220), dp(1.4f));
             drawList->AddText(ImVec2(smMid.x - dimSize.x * 0.5f, smMid.y - dimSize.y * 0.5f),
                               IM_COL32(90, 240, 140, 255), dimStr);
         }
@@ -3436,10 +3438,9 @@ void CADApp::renderArchBlueprintOverlay()
 
         const ImVec2 badgeSize = ImGui::CalcTextSize(layerBadge);
         const float badgePad = dp(1.0f);
-        drawList->AddRectFilled(
-            ImVec2(s0.x - badgePad, s0.y - badgeSize.y - badgePad * 2.0f),
-            ImVec2(s0.x + badgeSize.x + badgePad * 2.0f, s0.y), IM_COL32(20, 30, 45, 200),
-            dp(1.0f));
+        drawList->AddRectFilled(ImVec2(s0.x - badgePad, s0.y - badgeSize.y - badgePad * 2.0f),
+                                ImVec2(s0.x + badgeSize.x + badgePad * 2.0f, s0.y),
+                                IM_COL32(20, 30, 45, 200), dp(1.0f));
         drawList->AddText(ImVec2(s0.x + badgePad, s0.y - badgeSize.y - badgePad),
                           IM_COL32(200, 220, 250, 240), layerBadge);
     }
@@ -3490,10 +3491,9 @@ static bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0)
     const float wrapW = std::max(1.0f, (rmax.x - rmin.x) - textX - st.FramePadding.x);
     const char* labelEnd = ImGui::FindRenderedTextEnd(label);
     const ImVec2 ts = ImGui::CalcTextSize(label, labelEnd, false, wrapW);
-    ImGui::GetWindowDrawList()->AddText(
-        ImGui::GetFont(), ImGui::GetFontSize(),
-        ImVec2(rmin.x + textX, (rmin.y + rmax.y - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text),
-        label, labelEnd, wrapW);
+    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
+                                        ImVec2(rmin.x + textX, (rmin.y + rmax.y - ts.y) * 0.5f),
+                                        ImGui::GetColorU32(ImGuiCol_Text), label, labelEnd, wrapW);
     return open;
 }
 
@@ -3561,8 +3561,8 @@ static bool fillButton(const char* label)
     while (pos < text.size())
     {
         size_t next = text.find(' ', pos);
-        std::string word = text.substr(pos, next == std::string::npos ? std::string::npos
-                                                                     : next - pos);
+        std::string word =
+            text.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
         std::string candidate = line.empty() ? word : line + " " + word;
         if (!line.empty() && ImGui::CalcTextSize(candidate.c_str()).x > maxW)
         {
@@ -4495,10 +4495,10 @@ void CADApp::renderImGui()
         const float widestStepperW = touchTarget() * 2.0f + menuStyle.ItemSpacing.x * 2.0f +
                                      ImGui::CalcTextSize("360.0 deg").x +
                                      menuStyle.FramePadding.x * 2.0f;
-        const float compactW = std::min(
-            fullW, std::max(dp(185.0f), std::max(widestComboW, widestStepperW) +
-                                            menuStyle.WindowPadding.x * 2.0f +
-                                            menuStyle.ScrollbarSize));
+        const float compactW =
+            std::min(fullW, std::max(dp(185.0f), std::max(widestComboW, widestStepperW) +
+                                                     menuStyle.WindowPadding.x * 2.0f +
+                                                     menuStyle.ScrollbarSize));
 
         ImGui::SetNextWindowPos(areaMin, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(fullW, 0.0f), ImGuiCond_FirstUseEver);
@@ -4735,9 +4735,9 @@ void CADApp::renderImGui()
                     ImGui::Spacing();
                     float availW = ImGui::GetContentRegionAvail().x;
                     const float framePadX = ImGui::GetStyle().FramePadding.x * 2.0f;
-                    float roleBtnW =
-                        std::max(ImGui::CalcTextSize("+ve Solid").x,
-                                 ImGui::CalcTextSize("-ve Cut").x) + framePadX;
+                    float roleBtnW = std::max(ImGui::CalcTextSize("+ve Solid").x,
+                                              ImGui::CalcTextSize("-ve Cut").x) +
+                                     framePadX;
                     float checkW = ImGui::GetFrameHeight();  // checkbox is a square frame
                     float nameBtnW =
                         availW - (roleBtnW + checkW + ImGui::GetStyle().ItemSpacing.x * 2.0f);
@@ -5022,7 +5022,7 @@ void CADApp::renderImGui()
                                                   "Union (Boss Hub)", "Intersect (Box ^ Sphere)",
                                                   "Hollow Cylinder Pipe"};
                         if (fittedCombo("CSG Op", &obj.params.csgMode, csgItems,
-                                         IM_ARRAYSIZE(csgItems)))
+                                        IM_ARRAYSIZE(csgItems)))
                         {
                             pushUndoState();
                             changed = true;
@@ -5207,8 +5207,7 @@ void CADApp::renderImGui()
                     }
                 }
 
-                if (sectionHeader("Material & Surface Finish",
-                                            ImGuiTreeNodeFlags_DefaultOpen))
+                if (sectionHeader("Material & Surface Finish", ImGuiTreeNodeFlags_DefaultOpen))
                 {
                     obj.ensureSurfaceMaterials();
                     int numSurfaces = obj.getSurfaceCount();
@@ -5267,7 +5266,7 @@ void CADApp::renderImGui()
                         targetItems.push_back(s.c_str());
 
                     if (fittedCombo("Target", &currentTargetIdx, targetItems.data(),
-                                     static_cast<int>(targetItems.size())))
+                                    static_cast<int>(targetItems.size())))
                     {
                         obj.selectedSurfaceId = currentTargetIdx - 1;
                     }
@@ -5305,7 +5304,7 @@ void CADApp::renderImGui()
                         currentPreset = 8;
 
                     if (fittedCombo("Preset", &currentPreset, kMaterialPresets,
-                                     IM_ARRAYSIZE(kMaterialPresets)))
+                                    IM_ARRAYSIZE(kMaterialPresets)))
                     {
                         pushUndoState();
                         SurfaceMaterial sm = getPresetMaterial(currentPreset, currentColor);
@@ -5599,7 +5598,7 @@ void CADApp::renderImGui()
                         clearWallChain();
                     }
                     if (bimFits)
-                    ImGui::SameLine();
+                        ImGui::SameLine();
                     if (ImGui::Button("Close Wall Loop", ImVec2(bimBtnW, 0.0f)))
                     {
                         closeWallLoop();
@@ -5610,7 +5609,7 @@ void CADApp::renderImGui()
                 ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
                                    "Architectural Blueprint Plan View:");
                 if (fillButton(m_archBlueprintMode ? "Exit 2D Blueprint Plan View"
-                                                      : "Toggle 2D Blueprint Plan View"))
+                                                   : "Toggle 2D Blueprint Plan View"))
                 {
                     m_archBlueprintMode = !m_archBlueprintMode;
                     if (m_archBlueprintMode)
@@ -5715,7 +5714,7 @@ void CADApp::renderImGui()
                         m_selectedMeshFileIdx = 0;
 
                     fittedCombo("Files", &m_selectedMeshFileIdx, fileItems.data(),
-                                 static_cast<int>(fileItems.size()));
+                                static_cast<int>(fileItems.size()));
                     if (fillButton("Load Selected Project / Mesh"))
                     {
                         if (m_selectedMeshFileIdx >= 0 &&
@@ -5912,9 +5911,9 @@ void CADApp::renderExitFlow()
 
     keepCurrentWindowOnScreen();
     // Full-width buttons: 240 dp, or the UI area width if narrower
-    const ImVec2 btn(std::min(dp(240.0f), (areaMax.x - areaMin.x) -
-                                              ImGui::GetStyle().WindowPadding.x * 2.0f),
-                     touchTarget());
+    const ImVec2 btn(
+        std::min(dp(240.0f), (areaMax.x - areaMin.x) - ImGui::GetStyle().WindowPadding.x * 2.0f),
+        touchTarget());
     ExitStep next = m_exitStep;
     bool save = false;
     bool exitNow = false;
