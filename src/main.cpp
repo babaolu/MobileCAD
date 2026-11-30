@@ -373,6 +373,8 @@ static void handleCmd(android_app* app, int32_t cmd)
     case APP_CMD_TERM_WINDOW:
     {
         LOGI("APP_CMD_TERM_WINDOW — saving session and destroying CADApp");
+        if (g_cadApp)
+            g_cadApp->saveUiLayout();  // also on an explicit exit: layout is a preference
         if (g_cadApp && !g_clearingSession)
         {
             autosaveIfRunning(app);
@@ -383,6 +385,11 @@ static void handleCmd(android_app* app, int32_t cmd)
     }
 
     case APP_CMD_PAUSE:
+        if (g_cadApp)
+            g_cadApp->saveUiLayout();
+        autosaveIfRunning(app);
+        break;
+
     case APP_CMD_SAVE_STATE:
     case APP_CMD_STOP:
     {

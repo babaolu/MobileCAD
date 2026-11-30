@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
 
 #include "imgui.h"
@@ -89,6 +90,7 @@ static SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& c
 
 CADApp::CADApp(ANativeWindow* window, const UiConfig& ui) : m_uiConfig(ui)
 {
+    loadUiPrefs();  // before init(): the first frame already uses the saved UI size
     m_uiScale = m_uiConfig.densityScale * m_uiSize;
     m_camera.m_target = {0.0f, 0.75f, 0.0f};
     m_camera.m_yaw = 0.785398f;    // 45 deg
@@ -2471,7 +2473,16 @@ void CADApp::initImGui(ANativeWindow* window)
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.IniFilename = nullptr;  // Disable ini storage on Android
+    // Window positions/sizes persist in internal storage; loaded on the first NewFrame
+    if (!m_uiConfig.dataDir.empty())
+    {
+        m_iniPath = m_uiConfig.dataDir + "/imgui.ini";
+        io.IniFilename = m_iniPath.c_str();
+    }
+    else
+    {
+        io.IniFilename = nullptr;
+    }
 
     loadUiFont();
     applyUiScale(m_uiScale);
@@ -2558,6 +2569,56 @@ void CADApp::applyUiScale(float scale)
     ImGui::GetStyle() = style;
     LOGI("UI scale %.3f (density %.3f x size %.2f), font %.1f px, touch %.0f px", scale,
          m_uiConfig.densityScale, m_uiSize, dp(kFontSizeDp), touchTarget());
+}
+
+// User "UI size" multipliers, offered in Display Layers & VSync
+static constexpr float kUiSizes[] = {0.85f, 1.0f, 1.15f, 1.3f};
+static const char* const kUiSizeNames[] = {"Small", "Normal", "Large", "Extra large"};
+
+// ui_prefs.txt (key=value) survives every exit, including an explicit one
+void CADApp::loadUiPrefs()
+{
+    if (m_uiConfig.dataDir.empty())
+        return;
+    std::ifstream in(m_uiConfig.dataDir + "/ui_prefs.txt");
+    std::string line;
+    while (std::getline(in, line))
+    {
+        if (line.rfind("ui_size=", 0) == 0)
+        {
+            float v = std::strtof(line.c_str() + 8, nullptr);
+            for (float allowed : kUiSizes)
+                if (std::abs(v - allowed) < 0.001f)
+                    m_uiSize = allowed;
+        }
+    }
+    LOGI("UI prefs: ui_size=%.2f", m_uiSize);
+}
+
+void CADApp::saveUiPrefs() const
+{
+    if (m_uiConfig.dataDir.empty())
+        return;
+    std::ofstream out(m_uiConfig.dataDir + "/ui_prefs.txt", std::ios::trunc);
+    out << "ui_size=" << m_uiSize << "\n";
+    if (!out)
+        LOGE("UI prefs: cannot write %s/ui_prefs.txt", m_uiConfig.dataDir.c_str());
+}
+
+void CADApp::setUiSize(float size)
+{
+    if (size != m_uiSize)
+    {
+        m_uiSize = size;
+        m_uiScaleDirty = true;
+        saveUiPrefs();
+    }
+}
+
+void CADApp::saveUiLayout() const
+{
+    if (ImGui::GetCurrentContext() && ImGui::GetIO().IniFilename)
+        ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
 }
 
 void CADApp::setDensityScale(float densityScale)
@@ -3399,6 +3460,51 @@ CADApp::Vec3Target CADApp::objectTarget(size_t objIndex, utils::math::Vec3f Scen
 {
     return [this, objIndex, field]() -> utils::math::Vec3f*
     { return objIndex < m_objects.size() ? &(m_objects[objIndex].*field) : nullptr; };
+}
+
+// SameLine() if an item of width `nextW` still fits on the current line, else start a new line
+static void sameLineOrWrap(float nextW)
+{
+    ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < nextW)
+        ImGui::NewLine();
+}
+
+// CollapsingHeader whose title wraps inside the header when it is wider than the window (a long
+// title at a large UI size would otherwise widen the window content). Same ID as
+// ImGui::CollapsingHeader(label), so the open state is shared.
+static bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0)
+{
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float textX = ImGui::GetFontSize() + st.FramePadding.x * 3.0f;  // arrow + spacing
+    const float avail = ImGui::GetContentRegionAvail().x;
+    if (textX + ImGui::CalcTextSize(label, nullptr, true).x + st.FramePadding.x <= avail)
+        return ImGui::CollapsingHeader(label, flags);
+
+    const ImGuiID id = ImGui::GetID(label);
+    const bool open =
+        ImGui::TreeNodeBehavior(id, flags | ImGuiTreeNodeFlags_CollapsingHeader, "##");
+    const ImVec2 rmin = ImGui::GetItemRectMin();
+    const ImVec2 rmax = ImGui::GetItemRectMax();
+    const float wrapW = std::max(1.0f, (rmax.x - rmin.x) - textX - st.FramePadding.x);
+    const char* labelEnd = ImGui::FindRenderedTextEnd(label);
+    const ImVec2 ts = ImGui::CalcTextSize(label, labelEnd, false, wrapW);
+    ImGui::GetWindowDrawList()->AddText(
+        ImGui::GetFont(), ImGui::GetFontSize(),
+        ImVec2(rmin.x + textX, (rmin.y + rmax.y - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text),
+        label, labelEnd, wrapW);
+    return open;
+}
+
+static float buttonWidth(const char* label)
+{
+    return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+static float checkboxWidth(const char* label)
+{
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+           ImGui::CalcTextSize(label, nullptr, true).x;
 }
 
 // Width of a value box that can show any of `texts` without clipping
@@ -4342,6 +4448,13 @@ void CADApp::renderImGui()
             {
                 ImGui::SameLine(targetX);
             }
+            else
+            {
+                // Not enough room after the title: buttons on their own line, right-aligned
+                ImGui::SameLine();
+                ImGui::NewLine();
+                ImGui::SetCursorPosX(std::max(ImGui::GetCursorStartPos().x, targetX));
+            }
 
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.48f, 0.88f, 0.90f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.58f, 0.98f, 1.0f));
@@ -4364,10 +4477,12 @@ void CADApp::renderImGui()
                 m_showMenu = false;
             }
 
+            ImGui::PushTextWrapPos(0.0f);  // wrap at the window edge on narrow/large-UI screens
             ImGui::Text("FPS: %.1f (%.2f ms/f) | %s", fps, 1000.0f / (fps > 0.0f ? fps : 60.0f),
                         m_vsync ? "120Hz VSync" : "Uncapped Benchmark");
             ImGui::Text("Assembly: %zu parts | %u tris (Total: %u)", m_objects.size(), solidTris,
                         totalVerts);
+            ImGui::PopTextWrapPos();
             ImGui::Separator();
 
             // 2. View Presets (4 clean side-by-side buttons + Reset)
@@ -4382,6 +4497,10 @@ void CADApp::renderImGui()
             float availW = ImGui::GetContentRegionAvail().x;
             spacing = ImGui::GetStyle().ItemSpacing.x;
             float presetBtnW = (availW - spacing * 3.0f) * 0.25f;
+            // 4 across, or 2 x 2 when the labels don't fit a quarter width
+            const bool presetsOneRow = buttonWidth("Front") <= presetBtnW;
+            if (!presetsOneRow)
+                presetBtnW = (availW - spacing) * 0.5f;
 
             if (ImGui::Button("Iso", ImVec2(presetBtnW, 0.0f)))
             {
@@ -4392,7 +4511,8 @@ void CADApp::renderImGui()
             {
                 m_camera.setViewTop();
             }
-            ImGui::SameLine();
+            if (presetsOneRow)
+                ImGui::SameLine();
             if (ImGui::Button("Front", ImVec2(presetBtnW, 0.0f)))
             {
                 m_camera.setViewFront();
@@ -4447,7 +4567,7 @@ void CADApp::renderImGui()
                     m_selectedIndex = static_cast<int>(m_objects.size() - 1);
                     rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
                 }
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Duplicate"));
                 if (ImGui::Button("Duplicate"))
                 {
                     if (m_selectedIndex >= 0 &&
@@ -4471,7 +4591,7 @@ void CADApp::renderImGui()
                         rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
                     }
                 }
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Delete"));
                 if (ImGui::Button("Delete"))
                 {
                     if (m_selectedIndex >= 0 &&
@@ -4492,13 +4612,13 @@ void CADApp::renderImGui()
 
                 // Multi-select controls
                 ImGui::Checkbox("Multi-Select Tap Mode", &m_multiSelectTapMode);
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Select All"));
                 if (ImGui::SmallButton("Select All"))
                 {
                     for (auto& o : m_objects)
                         o.isSelected = true;
                 }
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Clear"));
                 if (ImGui::SmallButton("Clear"))
                 {
                     for (auto& o : m_objects)
@@ -4628,10 +4748,10 @@ void CADApp::renderImGui()
             }
 
             // 4. 2D Sketch & Extrude Section
-            if (ImGui::CollapsingHeader("2D Sketch & Extrude"))
+            if (sectionHeader("2D Sketch & Extrude"))
             {
                 ImGui::Checkbox("2D Sketch Mode (Tap/Draw Ground)", &m_sketchMode);
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Top View"));
                 if (ImGui::Button("Top View"))
                 {
                     m_camera.setViewTop();
@@ -4701,7 +4821,7 @@ void CADApp::renderImGui()
                 {
                     undoSketchPoint();
                 }
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Clear Sketch"));
                 if (ImGui::Button("Clear Sketch") && !m_sketchPoints.empty())
                 {
                     clearSketch();
@@ -4762,7 +4882,7 @@ void CADApp::renderImGui()
                 auto& obj = m_objects[m_selectedIndex];
                 const size_t selIdx = static_cast<size_t>(m_selectedIndex);
 
-                if (ImGui::CollapsingHeader("Transform Inspector"))
+                if (sectionHeader("Transform Inspector"))
                 {
                     drawVec3Control("Position", objectTarget(selIdx, &SceneObject::position), 0.05f,
                                     -5.0f, 5.0f, 0.0f);
@@ -4772,7 +4892,7 @@ void CADApp::renderImGui()
                                     0.05f, 10.0f, 1.0f);
                 }
 
-                if (ImGui::CollapsingHeader("Parameters & CSG"))
+                if (sectionHeader("Parameters & CSG"))
                 {
                     bool changed = false;
                     auto onGeomChanged = [this, selIdx]() { rebuildObjectGeometry(selIdx); };
@@ -4842,7 +4962,7 @@ void CADApp::renderImGui()
                                     obj.primitiveType = PrimitiveType::Box;
                                     changed = true;
                                 }
-                                ImGui::SameLine();
+                                sameLineOrWrap(checkboxWidth("Cylinder"));
                                 if (ImGui::RadioButton(
                                         "Cylinder", obj.primitiveType == PrimitiveType::Cylinder))
                                 {
@@ -4850,7 +4970,7 @@ void CADApp::renderImGui()
                                     obj.primitiveType = PrimitiveType::Cylinder;
                                     changed = true;
                                 }
-                                ImGui::SameLine();
+                                sameLineOrWrap(checkboxWidth("Sphere"));
                                 if (ImGui::RadioButton("Sphere",
                                                        obj.primitiveType == PrimitiveType::Sphere))
                                 {
@@ -4976,7 +5096,7 @@ void CADApp::renderImGui()
                     }
                 }
 
-                if (ImGui::CollapsingHeader("Material & Surface Finish",
+                if (sectionHeader("Material & Surface Finish",
                                             ImGuiTreeNodeFlags_DefaultOpen))
                 {
                     obj.ensureSurfaceMaterials();
@@ -5155,7 +5275,7 @@ void CADApp::renderImGui()
             }
 
             // 3D Point-to-Point Caliper & Measurement
-            if (ImGui::CollapsingHeader("3D Caliper & Measure"))
+            if (sectionHeader("3D Caliper & Measure"))
             {
                 ImGui::Checkbox("3D Measure Mode (Tap 2 Surface Points)", &m_measureMode);
                 ImGui::Checkbox("Snap to Exact Mesh Corners/Vertices", &m_measureSnapVertex);
@@ -5196,22 +5316,33 @@ void CADApp::renderImGui()
             }
 
             // Display Layers & VSync
-            if (ImGui::CollapsingHeader("Display Layers & VSync"))
+            if (sectionHeader("Display Layers & VSync"))
             {
+                // Keep checkboxes on one row only while they fit
                 ImGui::Checkbox("Grid & Triad", &m_showGrid);
-                ImGui::SameLine();
+                sameLineOrWrap(checkboxWidth("Solid"));
                 ImGui::Checkbox("Solid", &m_showSolid);
-                ImGui::SameLine();
+                sameLineOrWrap(checkboxWidth("Wireframe"));
                 ImGui::Checkbox("Wireframe", &m_showWireframe);
 
                 if (ImGui::Checkbox("VSync (120Hz Lock)", &m_vsync))
                 {
                     m_vsyncChanged = true;
                 }
+
+                // UI size: applies before the next frame and is remembered across launches
+                int sizeIdx = 1;
+                for (int i = 0; i < IM_ARRAYSIZE(kUiSizes); ++i)
+                    if (std::abs(kUiSizes[i] - m_uiSize) < 0.001f)
+                        sizeIdx = i;
+                if (ImGui::Combo("UI size", &sizeIdx, kUiSizeNames, IM_ARRAYSIZE(kUiSizeNames)))
+                {
+                    setUiSize(kUiSizes[sizeIdx]);
+                }
             }
 
             // 5. Architectural BIM & Floorplan Studio Section
-            if (ImGui::CollapsingHeader("Architectural BIM & Floorplan Studio"))
+            if (sectionHeader("Architectural BIM & Floorplan Studio"))
             {
                 ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Parametric BIM Elements:");
 
@@ -5384,10 +5515,10 @@ void CADApp::renderImGui()
             }
 
             // 6. Project Save / Load & Export Section
-            if (ImGui::CollapsingHeader("Project Save / Load & Export"))
+            if (sectionHeader("Project Save / Load & Export"))
             {
                 ImGui::Text("File Name: [ %s ]", m_customFileName);
-                ImGui::SameLine();
+                sameLineOrWrap(buttonWidth("Edit File Name"));
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.75f, 1.0f));
                 if (ImGui::Button("Edit File Name"))
                 {
@@ -6578,6 +6709,15 @@ bool CADApp::drawFrame()
     {
         m_uiScaleDirty = false;
         applyUiScale(m_uiConfig.densityScale * m_uiSize);
+    }
+    {
+        // ImGui keeps popups (combo lists, tooltips) inside the display minus this padding; it is
+        // symmetric, so use the larger inset per axis
+        const ImVec2 lo = uiAreaMin();
+        const ImVec2 hi = uiAreaMax();
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        ImGui::GetStyle().DisplaySafeAreaPadding =
+            ImVec2(std::max(lo.x, display.x - hi.x), std::max(lo.y, display.y - hi.y));
     }
 
     ImGui_ImplVulkan_NewFrame();

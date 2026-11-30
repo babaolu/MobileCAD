@@ -509,6 +509,8 @@ class CADApp
     float dp(float v) const { return v * m_uiScale; }
     float touchTarget() const { return dp(44.0f); }  // minimum touch target edge
     void setDensityScale(float densityScale);         // applied before the next frame
+    void setUiSize(float size);                       // user UI size; saved to ui_prefs.txt
+    void saveUiLayout() const;                        // write imgui.ini (window positions/sizes)
 
     // System-bar / display-cutout insets in px (from the host); windows stay inside them
     struct SafeInsets
@@ -546,8 +548,11 @@ class CADApp
     float m_uiScale{2.6f};  // densityScale * m_uiSize
     bool m_uiScaleDirty{false};
     SafeInsets m_safeInsets;
+    std::string m_iniPath;  // must outlive the ImGui context (io.IniFilename points into it)
     void applyUiScale(float scale);
     void loadUiFont();
+    void loadUiPrefs();
+    void saveUiPrefs() const;
     bool m_deviceLost{false};
 
     std::unique_ptr<rendering::VulkanContext> m_vkContext;
