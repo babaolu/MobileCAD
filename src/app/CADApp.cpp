@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -3496,6 +3497,54 @@ static bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0)
     return open;
 }
 
+// Checkbox whose label wraps when it is wider than the window; tapping the text still toggles it
+static bool wrapCheckbox(const char* label, bool* v)
+{
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float boxW = ImGui::GetFrameHeight() + st.ItemInnerSpacing.x;
+    if (boxW + ImGui::CalcTextSize(label, nullptr, true).x <= ImGui::GetContentRegionAvail().x)
+        return ImGui::Checkbox(label, v);
+
+    ImGui::PushID(label);
+    bool changed = ImGui::Checkbox("##box", v);
+    ImGui::PopID();
+    ImGui::SameLine(0.0f, st.ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
+    ImGui::PopTextWrapPos();
+    if (ImGui::IsItemClicked())
+    {
+        *v = !*v;
+        changed = true;
+    }
+    return changed;
+}
+
+// Combo wide enough for its longest option; the label goes on its own line when it doesn't fit
+// beside the combo
+static bool fittedCombo(const char* label, int* current, const char* const items[], int count)
+{
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float itemsW = 0.0f;
+    for (int i = 0; i < count; ++i)
+        itemsW = std::max(itemsW, ImGui::CalcTextSize(items[i]).x);
+    const float comboW = itemsW + st.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+    const float labelW = ImGui::CalcTextSize(label, nullptr, true).x;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    if (std::max(comboW, avail * 0.6f) + st.ItemInnerSpacing.x + labelW <= avail)
+    {
+        ImGui::SetNextItemWidth(avail - st.ItemInnerSpacing.x - labelW);
+        return ImGui::Combo(label, current, items, count);
+    }
+    ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::PushID(label);
+    bool changed = ImGui::Combo("##combo", current, items, count);
+    ImGui::PopID();
+    return changed;
+}
+
 static float buttonWidth(const char* label)
 {
     return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -4405,8 +4454,9 @@ void CADApp::renderImGui()
             ImVec2(fullW, areaMax.y - areaMin.y));
         ImGui::SetNextWindowBgAlpha(0.92f);
         ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);  // a collapsed window can't resize
-        if (ImGui::Begin("MobileCAD Studio", &m_showMenu,
-                         ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoCollapse))
+        // No horizontal scrollbar: every row wraps or sizes to the window width, and with the flag
+        // ImGui widens the work rect to last frame's content, which defeats those fit checks
+        if (ImGui::Begin("MobileCAD Studio", &m_showMenu, ImGuiWindowFlags_NoCollapse))
         {
             keepCurrentWindowOnScreen();
 
@@ -4611,7 +4661,7 @@ void CADApp::renderImGui()
                 }
 
                 // Multi-select controls
-                ImGui::Checkbox("Multi-Select Tap Mode", &m_multiSelectTapMode);
+                wrapCheckbox("Multi-Select Tap Mode", &m_multiSelectTapMode);
                 sameLineOrWrap(buttonWidth("Select All"));
                 if (ImGui::SmallButton("Select All"))
                 {
@@ -4750,7 +4800,7 @@ void CADApp::renderImGui()
             // 4. 2D Sketch & Extrude Section
             if (sectionHeader("2D Sketch & Extrude"))
             {
-                ImGui::Checkbox("2D Sketch Mode (Tap/Draw Ground)", &m_sketchMode);
+                wrapCheckbox("2D Sketch Mode (Tap/Draw Ground)", &m_sketchMode);
                 sameLineOrWrap(buttonWidth("Top View"));
                 if (ImGui::Button("Top View"))
                 {
@@ -4762,7 +4812,7 @@ void CADApp::renderImGui()
                     "Wave (Sine Ribbon)", "Circle (Stamp)",        "Ellipse (Stamp)",
                     "Square (Stamp)",     "Rectangle (Stamp)",     "Triangle (Stamp)"};
                 int currentTool = static_cast<int>(m_sketchTool);
-                if (ImGui::Combo("Tool", &currentTool, toolNames, IM_ARRAYSIZE(toolNames)))
+                if (fittedCombo("Tool", &currentTool, toolNames, IM_ARRAYSIZE(toolNames)))
                 {
                     m_sketchTool = static_cast<SketchTool>(currentTool);
                     rebuildSketchMesh();
@@ -4813,7 +4863,7 @@ void CADApp::renderImGui()
                     }
                 }
 
-                ImGui::Checkbox("Snap to 0.25 Grid", &m_snapToGrid);
+                wrapCheckbox("Snap to 0.25 Grid", &m_snapToGrid);
 
                 ImGui::Text("Sketch Points: %zu", m_sketchPoints.size());
 
@@ -4910,7 +4960,7 @@ void CADApp::renderImGui()
                         const char* csgItems[] = {"Solid Primitive", "Subtract (Drill Hole)",
                                                   "Union (Boss Hub)", "Intersect (Box ^ Sphere)",
                                                   "Hollow Cylinder Pipe"};
-                        if (ImGui::Combo("CSG Op", &obj.params.csgMode, csgItems,
+                        if (fittedCombo("CSG Op", &obj.params.csgMode, csgItems,
                                          IM_ARRAYSIZE(csgItems)))
                         {
                             pushUndoState();
@@ -5155,13 +5205,13 @@ void CADApp::renderImGui()
                     for (const auto& s : targetNames)
                         targetItems.push_back(s.c_str());
 
-                    if (ImGui::Combo("Target", &currentTargetIdx, targetItems.data(),
+                    if (fittedCombo("Target", &currentTargetIdx, targetItems.data(),
                                      static_cast<int>(targetItems.size())))
                     {
                         obj.selectedSurfaceId = currentTargetIdx - 1;
                     }
 
-                    ImGui::Checkbox("Tap 3D Face to Pick Surface", &m_pickSurfaceMode);
+                    wrapCheckbox("Tap 3D Face to Pick Surface", &m_pickSurfaceMode);
 
                     static const char* kMaterialPresets[] = {
                         "Default (Multi-Face)", "Brushed Aluminum",  "Polished Brass / Gold",
@@ -5193,7 +5243,7 @@ void CADApp::renderImGui()
                     if (currentPreset < 0 || currentPreset > 8)
                         currentPreset = 8;
 
-                    if (ImGui::Combo("Preset", &currentPreset, kMaterialPresets,
+                    if (fittedCombo("Preset", &currentPreset, kMaterialPresets,
                                      IM_ARRAYSIZE(kMaterialPresets)))
                     {
                         pushUndoState();
@@ -5277,8 +5327,8 @@ void CADApp::renderImGui()
             // 3D Point-to-Point Caliper & Measurement
             if (sectionHeader("3D Caliper & Measure"))
             {
-                ImGui::Checkbox("3D Measure Mode (Tap 2 Surface Points)", &m_measureMode);
-                ImGui::Checkbox("Snap to Exact Mesh Corners/Vertices", &m_measureSnapVertex);
+                wrapCheckbox("3D Measure Mode (Tap 2 Surface Points)", &m_measureMode);
+                wrapCheckbox("Snap to Exact Mesh Corners/Vertices", &m_measureSnapVertex);
 
                 if (ImGui::Button("Clear Measurement", ImVec2(-1.0f, 0.0f)))
                 {
@@ -5319,13 +5369,13 @@ void CADApp::renderImGui()
             if (sectionHeader("Display Layers & VSync"))
             {
                 // Keep checkboxes on one row only while they fit
-                ImGui::Checkbox("Grid & Triad", &m_showGrid);
+                wrapCheckbox("Grid & Triad", &m_showGrid);
                 sameLineOrWrap(checkboxWidth("Solid"));
-                ImGui::Checkbox("Solid", &m_showSolid);
+                wrapCheckbox("Solid", &m_showSolid);
                 sameLineOrWrap(checkboxWidth("Wireframe"));
-                ImGui::Checkbox("Wireframe", &m_showWireframe);
+                wrapCheckbox("Wireframe", &m_showWireframe);
 
-                if (ImGui::Checkbox("VSync (120Hz Lock)", &m_vsync))
+                if (wrapCheckbox("VSync (120Hz Lock)", &m_vsync))
                 {
                     m_vsyncChanged = true;
                 }
@@ -5335,7 +5385,7 @@ void CADApp::renderImGui()
                 for (int i = 0; i < IM_ARRAYSIZE(kUiSizes); ++i)
                     if (std::abs(kUiSizes[i] - m_uiSize) < 0.001f)
                         sizeIdx = i;
-                if (ImGui::Combo("UI size", &sizeIdx, kUiSizeNames, IM_ARRAYSIZE(kUiSizeNames)))
+                if (fittedCombo("UI size", &sizeIdx, kUiSizeNames, IM_ARRAYSIZE(kUiSizeNames)))
                 {
                     setUiSize(kUiSizes[sizeIdx]);
                 }
@@ -5473,7 +5523,7 @@ void CADApp::renderImGui()
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
                                    "2D Continuous Wall Chain Tool:");
-                ImGui::Checkbox("Tap Ground to Draw Continuous Walls", &m_archWallDrawMode);
+                wrapCheckbox("Tap Ground to Draw Continuous Walls", &m_archWallDrawMode);
                 if (m_archWallDrawMode)
                 {
                     drawNumericControl("Wall Thickness", &m_archWallThickness, 0.025f, 0.10f, 1.0f,
@@ -5603,7 +5653,7 @@ void CADApp::renderImGui()
                         m_selectedMeshFileIdx >= static_cast<int>(fileItems.size()))
                         m_selectedMeshFileIdx = 0;
 
-                    ImGui::Combo("Files", &m_selectedMeshFileIdx, fileItems.data(),
+                    fittedCombo("Files", &m_selectedMeshFileIdx, fileItems.data(),
                                  static_cast<int>(fileItems.size()));
                     if (ImGui::Button("Load Selected Project / Mesh", ImVec2(-1.0f, 0.0f)))
                     {
