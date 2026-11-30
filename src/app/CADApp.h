@@ -222,6 +222,20 @@ class CADApp
     std::unique_ptr<rendering::Swapchain> m_swapchain;
     rendering::Camera m_camera;
 
+    // onTouchEvent() handlers, one per action, and the per-mode tap dispatch (CADAppInput.cpp)
+    void onTouchDown(float x0, float y0);
+    void onTouchPointerDown(int32_t pointerCount, float x0, float y0, float x1, float y1);
+    void onTouchUp(float x0, float y0);
+    void dispatchTap(const utils::math::Ray& ray, float x0, float y0);
+    void onTouchCancel();
+    void onTouchPointerUp(int32_t pointerCount, float x0, float y0);
+    void onTouchMove(int32_t pointerCount, float x0, float y0, float x1, float y1);
+    void tapMeasure(const utils::math::Ray& ray);
+    void tapWallChain(const utils::math::Ray& ray);
+    void tapSketch(const utils::math::Ray& ray);
+    void tapPickSurface(const utils::math::Ray& ray);
+    void tapSelect(const utils::math::Ray& ray, float x0, float y0);
+
     // Touch gesture tracking
     float m_lastTouchX{0.0f};
     float m_lastTouchY{0.0f};
