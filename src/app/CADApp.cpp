@@ -4445,7 +4445,13 @@ void CADApp::renderImGui()
         const ImVec2 areaMin = uiAreaMin();
         const ImVec2 areaMax = uiAreaMax();
         const float fullW = areaMax.x - areaMin.x;
-        const float compactW = std::min(fullW, dp(185.0f));
+        // Compact: narrow, but wide enough for the widest combo preview ("Default (Multi-Face)")
+        const ImGuiStyle& menuStyle = ImGui::GetStyle();
+        const float widestComboW = ImGui::CalcTextSize("Default (Multi-Face)").x +
+                                   menuStyle.FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+        const float compactW = std::min(
+            fullW, std::max(dp(185.0f), widestComboW + menuStyle.WindowPadding.x * 2.0f +
+                                            menuStyle.ScrollbarSize));
 
         ImGui::SetNextWindowPos(areaMin, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(fullW, 0.0f), ImGuiCond_FirstUseEver);
@@ -5258,8 +5264,10 @@ void CADApp::renderImGui()
                     }
 
                     float col[3] = {currentColor.x, currentColor.y, currentColor.z};
-                    if (ImGui::ColorEdit3(targetSurfaceId < 0 ? "Part Color" : "Surface Color",
-                                          col))
+                    // Label above, editor across the full width (fits Compact / large UI sizes)
+                    ImGui::TextUnformatted(targetSurfaceId < 0 ? "Part Color" : "Surface Color");
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    if (ImGui::ColorEdit3("##color", col))
                     {
                         pushUndoState();
                         SurfaceMaterial sm;
