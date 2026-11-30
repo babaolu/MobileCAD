@@ -100,6 +100,7 @@ set(SOURCES
     ../src/ui/UiControls.cpp
     ../src/ui/UiStyle.cpp
     ../src/ui/Popups.cpp
+    ../src/ui/Overlays.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp
