@@ -94,6 +94,7 @@ set(SOURCES
     ../src/main.cpp
     ../src/app/CADApp.cpp
     ../src/app/CADAppRender.cpp
+    ../src/app/CADAppScene.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp
