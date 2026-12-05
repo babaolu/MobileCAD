@@ -27,6 +27,13 @@ namespace app
 {
 using namespace ui;  // layout helpers (ui/UiWidgets.h)
 
+void CADApp::setShowMenu(bool show)
+{
+    if (show != m_showMenu)
+        LOGI("menu: %s", show ? "shown" : "hidden");
+    m_showMenu = show;
+}
+
 void CADApp::renderImGui()
 {
     if (m_backPressed)
@@ -57,8 +64,16 @@ void CADApp::renderImGui()
 
     if (!m_showMenu)
     {
-        // Sleek floating [ + Open CAD Menu ] button below Android status bar
-        ImGui::SetNextWindowPos(uiAreaMin(), ImGuiCond_Always);
+        // Floating [ + Open CAD Menu ] button at the top-left of the safe area. Its width is
+        // capped so it never reaches the compass gizmo at the top-right.
+        ImVec2 compassCenter;
+        float compassR = 0.0f;
+        compassRect(&compassCenter, &compassR);
+        const ImVec2 toggleMin = uiAreaMin();
+        const float toggleMaxW =
+            std::max(touchTarget(), compassCenter.x - compassR - dp(8.0f) - toggleMin.x);
+        ImGui::SetNextWindowPos(toggleMin, ImGuiCond_Always);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(toggleMaxW, FLT_MAX));
         ImGui::SetNextWindowBgAlpha(0.85f);
         ImGuiWindowFlags toggleFlags =
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
@@ -69,9 +84,15 @@ void CADApp::renderImGui()
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.75f, 0.95f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.88f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.60f, 1.0f));
-            if (ImGui::Button("[ + Open CAD Menu ]", ImVec2(0.0f, touchTarget() * 1.25f)))
+            // Label shortens when the full one doesn't fit beside the compass
+            const char* label = "[ + Open CAD Menu ]";
+            const float padX =
+                ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().WindowPadding.x * 2.0f;
+            if (ImGui::CalcTextSize(label).x + padX > toggleMaxW)
+                label = "+ Menu";
+            if (ImGui::Button(label, ImVec2(0.0f, touchTarget() * 1.25f)))
             {
-                m_showMenu = true;
+                setShowMenu(true);
             }
             ImGui::PopStyleColor(3);
         }
@@ -104,7 +125,8 @@ void CADApp::renderImGui()
         ImGui::SetNextWindowCollapsed(false, ImGuiCond_Always);  // a collapsed window can't resize
         // No horizontal scrollbar: every row wraps or sizes to the window width, and with the flag
         // ImGui widens the work rect to last frame's content, which defeats those fit checks
-        if (ImGui::Begin("MobileCAD Studio", &m_showMenu, ImGuiWindowFlags_NoCollapse))
+        bool keepOpen = true;
+        if (ImGui::Begin("MobileCAD Studio", &keepOpen, ImGuiWindowFlags_NoCollapse))
         {
             keepCurrentWindowOnScreen();
             // All text in the menu wraps at the window edge (narrow Compact / large UI sizes)
@@ -124,6 +146,8 @@ void CADApp::renderImGui()
             applyTouchDragScroll();
         }
         ImGui::End();
+        if (!keepOpen)  // title-bar close (X)
+            setShowMenu(false);
     }
 
     renderNumpadPopup();
@@ -197,7 +221,7 @@ void CADApp::renderMenuHeader(float fullW, float compactW)
     sameLineOrWrap(hideBtnW);
     if (ImGui::SmallButton("Hide"))
     {
-        m_showMenu = false;
+        setShowMenu(false);
     }
 
     ImGui::PushTextWrapPos(0.0f);  // wrap at the window edge on narrow/large-UI screens

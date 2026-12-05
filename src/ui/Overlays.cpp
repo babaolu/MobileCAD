@@ -135,16 +135,23 @@ void CADApp::renderCaliperOverlay()
     }
 }
 
+void CADApp::compassRect(ImVec2* center, float* radius) const
+{
+    // Top-right of the UI area (design: 27 dp axis radius on a 32 dp backing disc)
+    *radius = dp(27.0f) + dp(5.0f);
+    *center = ImVec2(uiAreaMax().x - *radius - dp(10.0f), uiAreaMin().y + *radius + dp(6.0f));
+}
+
 void CADApp::renderCompassGizmo()
 {
     float screenW = static_cast<float>(getSwapchainExtentW());
     if (screenW <= 0.0f)
         return;
 
-    // Top-right of the UI area (design: 27 dp axis radius on a 32 dp backing disc)
     float radius = dp(27.0f);
-    const float backingR = radius + dp(5.0f);
-    ImVec2 center(uiAreaMax().x - backingR - dp(10.0f), uiAreaMin().y + backingR + dp(6.0f));
+    float backingR = 0.0f;
+    ImVec2 center;
+    compassRect(&center, &backingR);
 
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
     if (!drawList)

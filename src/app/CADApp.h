@@ -353,6 +353,9 @@ class CADApp
     void renderBimSection();
     void renderProjectSection();
     void renderHelpExitButtons();
+    // Rect of the compass gizmo's backing disc (Overlays.cpp); UI placed at the top keeps clear
+    void compassRect(ImVec2* center, float* radius) const;
+    void setShowMenu(bool show);  // logs the change
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
 
     // Direct Numeric & Keypad helpers.

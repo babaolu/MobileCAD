@@ -42,8 +42,11 @@ static bool isOverImGui(float x, float y)
     const float pad = ctx->WindowsBorderHoverPadding;  // include the edge-resize band
     for (ImGuiWindow* w : ctx->Windows)
     {
+        // NoMouseInputs only: NoInputs is a composite that also contains the NoNav bits, so
+        // testing it skipped windows that merely opt out of keyboard navigation (the
+        // "[ + Open CAD Menu ]" toggle), and their taps went to the canvas
         if (!w->Active || w->Hidden || w->IsFallbackWindow ||
-            (w->Flags & ImGuiWindowFlags_NoInputs))
+            (w->Flags & ImGuiWindowFlags_NoMouseInputs))
             continue;
         ImRect r = w->Rect();
         r.Expand(pad);
