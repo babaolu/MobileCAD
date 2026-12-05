@@ -356,6 +356,12 @@ class CADApp
     // Rect of the compass gizmo's backing disc (Overlays.cpp); UI placed at the top keeps clear
     void compassRect(ImVec2* center, float* radius) const;
     void setShowMenu(bool show);  // logs the change
+
+    // Last automatic BIM adjustment ("Adjusted: door width 1.40 -> 1.20 m to fit the wall"),
+    // shown briefly by the BIM inspector
+    std::string m_bimAdjustNote;
+    double m_bimAdjustTime{-100.0};
+    void reportBimAdjustment(const SceneObject& obj, const std::vector<std::string>& notes);
     void recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIndex);
 
     // Direct Numeric & Keypad helpers.

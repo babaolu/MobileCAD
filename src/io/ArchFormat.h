@@ -699,8 +699,10 @@ class ArchFormat
             if (obj.name.find("Door") != std::string::npos || layer == "A-DOOR")
             {
                 float dw = obj.params.doorWidth > 0.1f ? obj.params.doorWidth : 0.90f;
-                utils::math::Vec3f hingeLocal{-dw * 0.5f, 0.0f, 0.0f};
-                utils::math::Vec3f tipLocal{-dw * 0.5f, 0.0f, dw};
+                // hinge at the left jamb of the opening, which sits at doorOffset
+                const float hingeX = obj.params.doorOffset - dw * 0.5f;
+                utils::math::Vec3f hingeLocal{hingeX, 0.0f, 0.0f};
+                utils::math::Vec3f tipLocal{hingeX, 0.0f, dw};
                 auto hingeWorld = model * hingeLocal;
                 auto tipWorld = model * tipLocal;
                 writeLine("A-DOOR", hingeWorld, tipWorld);
@@ -713,6 +715,19 @@ class ArchFormat
                 float baseAngleDeg = -obj.rotationDeg.y;
                 file << "50\n" << baseAngleDeg << "\n";
                 file << "51\n" << (baseAngleDeg + 90.0f) << "\n";
+            }
+
+            // If Window: jambs across the wall and a glazing line, at windowOffset
+            if (obj.primitiveType == decltype(obj.primitiveType)::ArchWindow)
+            {
+                const float x0 = obj.params.windowOffset - obj.params.windowWidth * 0.5f;
+                const float x1 = obj.params.windowOffset + obj.params.windowWidth * 0.5f;
+                writeLine("A-WIND", model * utils::math::Vec3f{x0, 0.0f, -ht},
+                          model * utils::math::Vec3f{x0, 0.0f, ht});
+                writeLine("A-WIND", model * utils::math::Vec3f{x1, 0.0f, -ht},
+                          model * utils::math::Vec3f{x1, 0.0f, ht});
+                writeLine("A-WIND", model * utils::math::Vec3f{x0, 0.0f, 0.0f},
+                          model * utils::math::Vec3f{x1, 0.0f, 0.0f});
             }
 
             // Dimension callout at wall centerline

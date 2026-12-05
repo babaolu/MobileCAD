@@ -1618,32 +1618,53 @@ class Primitives
         return fromManifold(wall, masonryColor);
     }
 
-    // 13. Architectural BIM: Wall with Framed Door & Swing
+    // Guards for wall openings: keep the geometry valid for any input (e.g. an old file).
+    // The full editing rules (minimum sizes, pier and lintel) live in scene/BimRules.cpp.
+    static constexpr float kOpeningPier = 0.10f;
+    static constexpr float kOpeningLintel = 0.10f;
+
+    static void guardOpening(float length, float height, float& width, float& openHeight,
+                             float& bottom, float& offset, float& frame)
+    {
+        width = std::clamp(width, 0.05f, std::max(0.05f, length - 2.0f * kOpeningPier));
+        bottom = std::clamp(bottom, 0.0f, std::max(0.0f, height - kOpeningLintel - 0.05f));
+        openHeight =
+            std::clamp(openHeight, 0.05f, std::max(0.05f, height - kOpeningLintel - bottom));
+        const float maxOffset = std::max(0.0f, (length - width) * 0.5f - kOpeningPier);
+        offset = std::clamp(offset, -maxOffset, maxOffset);
+        frame = std::clamp(frame, 0.005f, std::min(width, openHeight) * 0.25f);
+    }
+
+    // 13. Architectural BIM: Wall with Framed Door & Swing. The opening is centred at doorOffset
+    // along the wall (0 = wall centre).
     static MeshData createArchWallWithDoor(float length = 4.0f, float thickness = 0.225f,
                                            float height = 3.0f, float doorWidth = 0.90f,
                                            float doorHeight = 2.10f, float doorSwingAngle = 90.0f,
+                                           float doorOffset = 0.0f, float frameWidth = 0.05f,
                                            manifold::Manifold* outManifold = nullptr)
     {
         const float masonryColor[3] = {0.84f, 0.83f, 0.80f};
+        float doorBottom = 0.0f;
+        guardOpening(length, height, doorWidth, doorHeight, doorBottom, doorOffset, frameWidth);
         auto wall = manifold::Manifold::Cube({length, height, thickness}, true)
                         .Translate({0.0, height * 0.5, 0.0});
 
         // Cutout for door
         auto cutout = manifold::Manifold::Cube({doorWidth, doorHeight, thickness * 2.5f}, true)
-                          .Translate({0.0, doorHeight * 0.5, 0.0});
+                          .Translate({doorOffset, doorHeight * 0.5, 0.0});
         auto cutWall = wall - cutout;
 
         // Timber / aluminum door frame
-        float frameThick = 0.05f;
+        float frameThick = frameWidth;
         float frameDepth = thickness + 0.02f;
-        auto leftPost =
-            manifold::Manifold::Cube({frameThick, doorHeight, frameDepth}, true)
-                .Translate({-doorWidth * 0.5f + frameThick * 0.5f, doorHeight * 0.5f, 0.0f});
-        auto rightPost =
-            manifold::Manifold::Cube({frameThick, doorHeight, frameDepth}, true)
-                .Translate({doorWidth * 0.5f - frameThick * 0.5f, doorHeight * 0.5f, 0.0f});
+        auto leftPost = manifold::Manifold::Cube({frameThick, doorHeight, frameDepth}, true)
+                            .Translate({doorOffset - doorWidth * 0.5f + frameThick * 0.5f,
+                                        doorHeight * 0.5f, 0.0f});
+        auto rightPost = manifold::Manifold::Cube({frameThick, doorHeight, frameDepth}, true)
+                             .Translate({doorOffset + doorWidth * 0.5f - frameThick * 0.5f,
+                                         doorHeight * 0.5f, 0.0f});
         auto header = manifold::Manifold::Cube({doorWidth, frameThick, frameDepth}, true)
-                          .Translate({0.0f, doorHeight - frameThick * 0.5f, 0.0f});
+                          .Translate({doorOffset, doorHeight - frameThick * 0.5f, 0.0f});
         auto frame = leftPost + rightPost + header;
 
         // Door leaf (pivoted by doorSwingAngle around left hinge)
@@ -1653,7 +1674,7 @@ class Primitives
         auto leaf = manifold::Manifold::Cube({leafW, leafH, leafT}, true)
                         .Translate({leafW * 0.5f, leafH * 0.5f, 0.0f});
         leaf = leaf.Rotate(0.0, doorSwingAngle, 0.0)
-                   .Translate({-doorWidth * 0.5f + frameThick, 0.0f, 0.0f});
+                   .Translate({doorOffset - doorWidth * 0.5f + frameThick, 0.0f, 0.0f});
 
         auto result = cutWall + frame + leaf;
         if (outManifold != nullptr)
@@ -1663,41 +1684,48 @@ class Primitives
         return fromManifold(result, masonryColor);
     }
 
-    // 14. Architectural BIM: Wall with Glazed Window & Sill
+    // 14. Architectural BIM: Wall with Glazed Window & Sill. The opening is centred at
+    // windowOffset along the wall (0 = wall centre).
     static MeshData createArchWallWithWindow(float length = 4.0f, float thickness = 0.225f,
                                              float height = 3.0f, float windowWidth = 1.20f,
                                              float windowHeight = 1.20f, float sillHeight = 0.90f,
+                                             float windowOffset = 0.0f, float frameWidth = 0.05f,
                                              manifold::Manifold* outManifold = nullptr)
     {
         const float masonryColor[3] = {0.84f, 0.83f, 0.80f};
+        guardOpening(length, height, windowWidth, windowHeight, sillHeight, windowOffset,
+                     frameWidth);
         auto wall = manifold::Manifold::Cube({length, height, thickness}, true)
                         .Translate({0.0, height * 0.5, 0.0});
 
         float centerY = sillHeight + windowHeight * 0.5f;
         auto cutout = manifold::Manifold::Cube({windowWidth, windowHeight, thickness * 2.5f}, true)
-                          .Translate({0.0, centerY, 0.0});
+                          .Translate({windowOffset, centerY, 0.0});
         auto cutWall = wall - cutout;
 
         // Window Sill
         float sillThick = 0.06f;
         float sillDepth = thickness + 0.08f;
         auto sill = manifold::Manifold::Cube({windowWidth + 0.16f, sillThick, sillDepth}, true)
-                        .Translate({0.0f, sillHeight - sillThick * 0.5f, 0.0f});
+                        .Translate({windowOffset, sillHeight - sillThick * 0.5f, 0.0f});
 
         // Window Frame
-        float frameThick = 0.04f;
-        auto leftF = manifold::Manifold::Cube({frameThick, windowHeight, thickness}, true)
-                         .Translate({-windowWidth * 0.5f + frameThick * 0.5f, centerY, 0.0f});
-        auto rightF = manifold::Manifold::Cube({frameThick, windowHeight, thickness}, true)
-                          .Translate({windowWidth * 0.5f - frameThick * 0.5f, centerY, 0.0f});
-        auto topF = manifold::Manifold::Cube({windowWidth, frameThick, thickness}, true)
-                        .Translate({0.0f, sillHeight + windowHeight - frameThick * 0.5f, 0.0f});
+        float frameThick = frameWidth;
+        auto leftF =
+            manifold::Manifold::Cube({frameThick, windowHeight, thickness}, true)
+                .Translate({windowOffset - windowWidth * 0.5f + frameThick * 0.5f, centerY, 0.0f});
+        auto rightF =
+            manifold::Manifold::Cube({frameThick, windowHeight, thickness}, true)
+                .Translate({windowOffset + windowWidth * 0.5f - frameThick * 0.5f, centerY, 0.0f});
+        auto topF =
+            manifold::Manifold::Cube({windowWidth, frameThick, thickness}, true)
+                .Translate({windowOffset, sillHeight + windowHeight - frameThick * 0.5f, 0.0f});
 
         // Glazing Pane
         auto glass =
             manifold::Manifold::Cube(
                 {windowWidth - frameThick * 2.0f, windowHeight - frameThick * 2.0f, 0.02f}, true)
-                .Translate({0.0f, centerY, 0.0f});
+                .Translate({windowOffset, centerY, 0.0f});
 
         auto result = cutWall + sill + leftF + rightF + topF + glass;
         if (outManifold != nullptr)
@@ -1749,6 +1777,8 @@ class Primitives
                                    float ridgeHeight = 1.8f, float overhang = 0.3f,
                                    manifold::Manifold* outManifold = nullptr)
     {
+        ridgeHeight = std::max(ridgeHeight, 0.01f);
+        overhang = std::clamp(overhang, 0.0f, std::min(width, length) * 0.5f);
         float totalW = width + 2.0f * overhang;
         float totalL = length + 2.0f * overhang;
 

@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "scene/BimRules.h"
 #include "utils/math/Mat4.h"
 
 namespace app
@@ -172,6 +173,20 @@ void CADApp::initSceneGeometry()
     m_dirty = false;  // a fresh default scene has nothing to save
 }
 
+void CADApp::reportBimAdjustment(const SceneObject& obj, const std::vector<std::string>& notes)
+{
+    std::string msg = "Adjusted: ";
+    for (size_t i = 0; i < notes.size(); ++i)
+        msg += (i ? ", " : "") + notes[i];
+    const bool wall = obj.primitiveType == PrimitiveType::ArchWall ||
+                      obj.primitiveType == PrimitiveType::ArchDoor ||
+                      obj.primitiveType == PrimitiveType::ArchWindow;
+    msg += wall ? " to fit the wall" : " to stay in range";
+    m_bimAdjustNote = msg;
+    m_bimAdjustTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+    LOGI("bim: %s (%s)", msg.c_str(), obj.name.c_str());
+}
+
 void CADApp::rebuildObjectGeometry(size_t index)
 {
     if (index >= m_objects.size())
@@ -184,6 +199,16 @@ void CADApp::rebuildObjectGeometry(size_t index)
     vkDeviceWaitIdle(device);
 
     auto& obj = m_objects[index];
+
+    // BIM parameters always go through the shared rules before building (UI edits, loads,
+    // chain walls); a change is reported once in the inspector
+    if (isEditableBim(obj))
+    {
+        std::vector<std::string> notes;
+        if (clampBimParams(obj.primitiveType, obj.params, &notes))
+            reportBimAdjustment(obj, notes);
+    }
+
     geometry::Primitives::MeshData data;
     if (obj.params.csgMode == 0)
     {
@@ -249,13 +274,13 @@ void CADApp::rebuildObjectGeometry(size_t index)
             data = geometry::Primitives::createArchWallWithDoor(
                 obj.params.wallLength, obj.params.wallThickness, obj.params.wallHeight,
                 obj.params.doorWidth, obj.params.doorHeight, obj.params.doorSwingAngle,
-                &obj.localManifold);
+                obj.params.doorOffset, obj.params.openingFrameWidth, &obj.localManifold);
             break;
         case PrimitiveType::ArchWindow:
             data = geometry::Primitives::createArchWallWithWindow(
                 obj.params.wallLength, obj.params.wallThickness, obj.params.wallHeight,
                 obj.params.windowWidth, obj.params.windowHeight, obj.params.windowSillHeight,
-                &obj.localManifold);
+                obj.params.windowOffset, obj.params.openingFrameWidth, &obj.localManifold);
             break;
         case PrimitiveType::ArchStair:
             data = geometry::Primitives::createArchStaircase(

@@ -74,6 +74,10 @@ struct PrimitiveParams
     float windowWidth{1.20f};
     float windowHeight{1.20f};
     float windowSillHeight{0.90f};
+    // Opening centre along the wall from the wall centre (m, signed; 0 = centred)
+    float doorOffset{0.0f};
+    float windowOffset{0.0f};
+    float openingFrameWidth{0.05f};  // door and window frame (m)
     int stairSteps{10};
     float stairRise{2.5f};
     float stairRun{2.8f};

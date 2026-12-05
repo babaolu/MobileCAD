@@ -382,20 +382,38 @@ void CADApp::renderArchBlueprintOverlay()
                               IM_COL32(90, 240, 140, 255), dimStr);
         }
 
-        // Door Swing Arc for ArchDoor
+        // Door Swing Arc for ArchDoor, hinged at the left jamb of the (offset) opening
         if (obj.primitiveType == PrimitiveType::ArchDoor)
         {
             float dw = obj.params.doorWidth > 0.1f ? obj.params.doorWidth : 0.90f;
+            const float hingeX = obj.params.doorOffset - dw * 0.5f;
             std::vector<ImVec2> arcScreenPts;
             for (int a = 0; a <= 16; ++a)
             {
                 float rad = (static_cast<float>(a) / 16.0f) * 1.570796f;  // 0 to 90 deg
-                utils::math::Vec3f ptLocal = {-dw * 0.5f + dw * std::sin(rad), 0.01f,
+                utils::math::Vec3f ptLocal = {hingeX + dw * std::sin(rad), 0.01f,
                                               dw * std::cos(rad)};
                 arcScreenPts.push_back(projectToScreen(model * ptLocal));
             }
             drawList->AddPolyline(arcScreenPts.data(), static_cast<int>(arcScreenPts.size()),
                                   IM_COL32(255, 80, 80, 255), false, dp(0.7f));
+        }
+
+        // Window symbol for ArchWindow: jambs across the wall and a glazing line, at the offset
+        if (obj.primitiveType == PrimitiveType::ArchWindow)
+        {
+            const float x0 = obj.params.windowOffset - obj.params.windowWidth * 0.5f;
+            const float x1 = obj.params.windowOffset + obj.params.windowWidth * 0.5f;
+            const ImU32 glazCol = IM_COL32(120, 220, 255, 255);
+            auto line = [&](float ax, float az, float bx, float bz)
+            {
+                drawList->AddLine(projectToScreen(model * utils::math::Vec3f{ax, 0.01f, az}),
+                                  projectToScreen(model * utils::math::Vec3f{bx, 0.01f, bz}),
+                                  glazCol, dp(0.7f));
+            };
+            line(x0, -ht, x0, ht);
+            line(x1, -ht, x1, ht);
+            line(x0, 0.0f, x1, 0.0f);
         }
 
         // Layer Badge
