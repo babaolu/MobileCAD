@@ -289,8 +289,19 @@ class CADApp
     std::unique_ptr<rendering::MeshBuffer> m_gridMesh;
 
     // CSG operations
+    enum class CsgOp
+    {
+        None,
+        Subtract,
+        Union
+    };
+    std::vector<size_t> csgPositiveParts(CsgOp op) const;
+    void requestCsgOp(CsgOp op);  // asks first when editable BIM parts would be baked
     void applyCsgSubtract();
     void applyUnionOrGroup();
+    CsgOp m_pendingCsgOp{CsgOp::None};
+    std::string m_pendingCsgNames;
+    bool m_csgConfirmNeedOpen{false};
 
     // 2D Sketch & Extrude / Revolve state
     bool m_sketchMode{false};
@@ -417,6 +428,7 @@ class CADApp
     void exitStepBack();
     void saveAndExit();
     void renderExitFlow();
+    void renderCsgBakeConfirm();
 
     // Touch window behaviour (call between Begin and End of the window)
     void keepCurrentWindowOnScreen();

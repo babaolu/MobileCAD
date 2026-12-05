@@ -675,4 +675,64 @@ void CADApp::renderExitFlow()
     }
 }
 
+// Confirmation before a CSG operation turns editable BIM parts into baked solids
+void CADApp::renderCsgBakeConfirm()
+{
+    if (m_pendingCsgOp == CsgOp::None)
+        return;
+    const char* title = "Bake BIM Parts?";
+    if (m_csgConfirmNeedOpen)
+    {
+        ImGui::OpenPopup(title);
+        m_csgConfirmNeedOpen = false;
+    }
+
+    const ImVec2 areaMin = uiAreaMin();
+    const ImVec2 areaMax = uiAreaMax();
+    ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
+                            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal(title, nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+    {
+        // Closed without a choice (BACK): same as Cancel
+        LOGI("csg: bake cancelled");
+        m_pendingCsgOp = CsgOp::None;
+        return;
+    }
+
+    keepCurrentWindowOnScreen();
+    const ImVec2 btn(
+        std::min(dp(240.0f), (areaMax.x - areaMin.x) - ImGui::GetStyle().WindowPadding.x * 2.0f),
+        touchTarget());
+    ImGui::PushTextWrapPos(btn.x);
+    ImGui::Text(
+        "This turns %s into plain solids. Their BIM dimensions will no longer be "
+        "editable.",
+        m_pendingCsgNames.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+
+    CsgOp run = CsgOp::None;
+    bool done = false;
+    if (ImGui::Button("Continue", btn))
+    {
+        run = m_pendingCsgOp;
+        done = true;
+    }
+    if (ImGui::Button("Cancel", btn))
+        done = true;
+    if (done)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+
+    if (!done)
+        return;
+    m_pendingCsgOp = CsgOp::None;
+    LOGI("csg: bake %s", run == CsgOp::None ? "cancelled" : "confirmed");
+    if (run == CsgOp::Subtract)
+        applyCsgSubtract();
+    else if (run == CsgOp::Union)
+        applyUnionOrGroup();
+}
+
 }  // namespace app

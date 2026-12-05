@@ -154,6 +154,7 @@ void CADApp::renderImGui()
     renderNumpadPopup();
     renderKeyboardPopup();
     renderExitFlow();
+    renderCsgBakeConfirm();
 }
 
 void CADApp::renderMenuHeader(float fullW, float compactW)
@@ -467,7 +468,7 @@ void CADApp::renderSceneAssemblySection()
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.28f, 0.32f, 1.0f));
             if (ImGui::Button("Apply Subtract (Cut -ve)", ImVec2(actionBtnW, 0.0f)))
             {
-                applyCsgSubtract();
+                requestCsgOp(CsgOp::Subtract);
             }
             ImGui::PopStyleColor(2);
 
@@ -478,7 +479,7 @@ void CADApp::renderSceneAssemblySection()
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.88f, 1.0f));
             if (ImGui::Button("Union / Group (+ve)", ImVec2(actionBtnW, 0.0f)))
             {
-                applyUnionOrGroup();
+                requestCsgOp(CsgOp::Union);
             }
             ImGui::PopStyleColor(2);
 

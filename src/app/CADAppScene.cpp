@@ -683,6 +683,68 @@ void CADApp::setPrimitive(PrimitiveType type)
     }
 }
 
+// +ve parts a CSG operation consumes: the selected ones (or the active part); Subtract falls
+// back to the first +ve part when nothing is selected
+std::vector<size_t> CADApp::csgPositiveParts(CsgOp op) const
+{
+    std::vector<size_t> parts;
+    for (size_t i = 0; i < m_objects.size(); ++i)
+    {
+        if (!m_objects[i].isNegative &&
+            (m_objects[i].isSelected || static_cast<int>(i) == m_selectedIndex))
+        {
+            parts.push_back(i);
+        }
+    }
+    if (parts.empty() && op == CsgOp::Subtract)
+    {
+        for (size_t i = 0; i < m_objects.size(); ++i)
+        {
+            if (!m_objects[i].isNegative)
+            {
+                parts.push_back(i);
+                break;
+            }
+        }
+    }
+    return parts;
+}
+
+void CADApp::requestCsgOp(CsgOp op)
+{
+    // Only ask when the operation will actually run and bake an editable BIM part
+    const std::vector<size_t> parts = csgPositiveParts(op);
+    bool willRun = op == CsgOp::Union ? parts.size() >= 2 : !parts.empty();
+    if (op == CsgOp::Subtract)
+    {
+        willRun = willRun && std::any_of(m_objects.begin(), m_objects.end(),
+                                         [](const SceneObject& o) { return o.isNegative; });
+    }
+
+    std::string names;
+    for (size_t i : parts)
+    {
+        if (!isEditableBim(m_objects[i]))
+            continue;
+        if (!names.empty())
+            names += ", ";
+        names += m_objects[i].name;
+    }
+
+    if (!willRun || names.empty())
+    {
+        if (op == CsgOp::Subtract)
+            applyCsgSubtract();
+        else
+            applyUnionOrGroup();
+        return;
+    }
+    m_pendingCsgOp = op;
+    m_pendingCsgNames = names;
+    m_csgConfirmNeedOpen = true;
+    LOGI("csg: confirm bake of %s", names.c_str());
+}
+
 void CADApp::applyCsgSubtract()
 {
     if (m_objects.empty())
@@ -692,26 +754,7 @@ void CADApp::applyCsgSubtract()
     }
 
     // 1. Identify selected +ve solids
-    std::vector<size_t> posIndices;
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (!m_objects[i].isNegative &&
-            (m_objects[i].isSelected || static_cast<int>(i) == m_selectedIndex))
-        {
-            posIndices.push_back(i);
-        }
-    }
-    if (posIndices.empty())
-    {
-        for (size_t i = 0; i < m_objects.size(); ++i)
-        {
-            if (!m_objects[i].isNegative)
-            {
-                posIndices.push_back(i);
-                break;
-            }
-        }
-    }
+    std::vector<size_t> posIndices = csgPositiveParts(CsgOp::Subtract);
 
     // 2. Identify cutter -ve objects
     std::vector<size_t> negIndices;
@@ -844,15 +887,7 @@ void CADApp::applyCsgSubtract()
 void CADApp::applyUnionOrGroup()
 {
     // Collect selected +ve objects
-    std::vector<size_t> posIndices;
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (!m_objects[i].isNegative &&
-            (m_objects[i].isSelected || static_cast<int>(i) == m_selectedIndex))
-        {
-            posIndices.push_back(i);
-        }
-    }
+    std::vector<size_t> posIndices = csgPositiveParts(CsgOp::Union);
 
     if (posIndices.size() < 2)
     {
