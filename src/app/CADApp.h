@@ -353,6 +353,8 @@ class CADApp
     void renderBimSection();
     void renderProjectSection();
     void renderHelpExitButtons();
+    // Grouped BIM editor for an editable BIM element (PanelBim.cpp); callers PushID a scope
+    void renderBimInspector(int objIndex);
     // Rect of the compass gizmo's backing disc (Overlays.cpp); UI placed at the top keeps clear
     void compassRect(ImVec2* center, float* radius) const;
     void setShowMenu(bool show);  // logs the change

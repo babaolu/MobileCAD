@@ -107,6 +107,7 @@ set(SOURCES
     ../src/ui/Overlays.cpp
     ../src/ui/PanelHelp.cpp
     ../src/ui/PanelMain.cpp
+    ../src/ui/PanelBim.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp

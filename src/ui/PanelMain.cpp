@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "scene/BimRules.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -638,7 +639,18 @@ void CADApp::renderSelectedPartSection()
                             1.0f);
         }
 
-        if (sectionHeader("Parameters & CSG"))
+        if (isEditableBim(obj))
+        {
+            // BIM elements get their own inspector: no CSG op and no primitive switch, which
+            // would turn the element into a box (PanelBim.cpp)
+            if (sectionHeader("BIM Parameters", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                ImGui::PushID("bim-params");
+                renderBimInspector(m_selectedIndex);
+                ImGui::PopID();
+            }
+        }
+        else if (sectionHeader("Parameters & CSG"))
         {
             bool changed = false;
             auto onGeomChanged = [this, selIdx]() { rebuildObjectGeometry(selIdx); };
@@ -751,75 +763,6 @@ void CADApp::renderSelectedPartSection()
                     changed |=
                         drawIntControl("Segments", paramTarget(selIdx, &PrimitiveParams::segments),
                                        2, 8, 64, onGeomChanged);
-                }
-
-                if (obj.primitiveType == PrimitiveType::ArchWall ||
-                    obj.primitiveType == PrimitiveType::ArchDoor ||
-                    obj.primitiveType == PrimitiveType::ArchWindow)
-                {
-                    changed |= drawNumericControl("Wall Length",
-                                                  paramTarget(selIdx, &PrimitiveParams::wallLength),
-                                                  0.10f, 0.5f, 50.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Wall Thickness", paramTarget(selIdx, &PrimitiveParams::wallThickness),
-                        0.025f, 0.05f, 2.0f, "%.3f m", onGeomChanged);
-                    changed |= drawNumericControl("Wall Height",
-                                                  paramTarget(selIdx, &PrimitiveParams::wallHeight),
-                                                  0.10f, 1.0f, 20.0f, "%.2f m", onGeomChanged);
-                }
-                if (obj.primitiveType == PrimitiveType::ArchDoor)
-                {
-                    changed |= drawNumericControl("Door Width",
-                                                  paramTarget(selIdx, &PrimitiveParams::doorWidth),
-                                                  0.05f, 0.6f, 3.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl("Door Height",
-                                                  paramTarget(selIdx, &PrimitiveParams::doorHeight),
-                                                  0.05f, 1.5f, 4.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Door Swing Angle", paramTarget(selIdx, &PrimitiveParams::doorSwingAngle),
-                        5.0f, 0.0f, 180.0f, "%.0f deg", onGeomChanged);
-                }
-                if (obj.primitiveType == PrimitiveType::ArchWindow)
-                {
-                    changed |= drawNumericControl(
-                        "Window Width", paramTarget(selIdx, &PrimitiveParams::windowWidth), 0.05f,
-                        0.4f, 4.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Window Height", paramTarget(selIdx, &PrimitiveParams::windowHeight), 0.05f,
-                        0.4f, 3.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Sill Height", paramTarget(selIdx, &PrimitiveParams::windowSillHeight),
-                        0.05f, 0.2f, 2.0f, "%.2f m", onGeomChanged);
-                }
-                if (obj.primitiveType == PrimitiveType::ArchStair)
-                {
-                    changed |= drawIntControl("Step Count",
-                                              paramTarget(selIdx, &PrimitiveParams::stairSteps), 1,
-                                              2, 40, onGeomChanged);
-                    changed |= drawNumericControl("Total Rise",
-                                                  paramTarget(selIdx, &PrimitiveParams::stairRise),
-                                                  0.10f, 0.5f, 10.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl("Total Run",
-                                                  paramTarget(selIdx, &PrimitiveParams::stairRun),
-                                                  0.10f, 0.5f, 15.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl("Stair Width",
-                                                  paramTarget(selIdx, &PrimitiveParams::stairWidth),
-                                                  0.05f, 0.6f, 5.0f, "%.2f m", onGeomChanged);
-                }
-                if (obj.primitiveType == PrimitiveType::ArchRoof)
-                {
-                    changed |= drawNumericControl("Roof Width",
-                                                  paramTarget(selIdx, &PrimitiveParams::roofWidth),
-                                                  0.10f, 1.0f, 30.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl("Roof Length",
-                                                  paramTarget(selIdx, &PrimitiveParams::roofLength),
-                                                  0.10f, 1.0f, 50.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Ridge Height", paramTarget(selIdx, &PrimitiveParams::roofRidgeHeight),
-                        0.05f, 0.2f, 10.0f, "%.2f m", onGeomChanged);
-                    changed |= drawNumericControl(
-                        "Overhang", paramTarget(selIdx, &PrimitiveParams::roofOverhang), 0.05f,
-                        0.0f, 2.0f, "%.2f m", onGeomChanged);
                 }
             }
 
@@ -1079,17 +1022,28 @@ void CADApp::renderBimSection()
     // 5. Architectural BIM & Floorplan Studio Section
     if (sectionHeader("Architectural BIM & Floorplan Studio"))
     {
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "New wall defaults:");
+        {
+            // Used by + Wall, + Door Wall, + Window Wall and the wall-chain tool
+            const PrimitiveParams wallRules;
+            const BimRange t =
+                bimLimits(PrimitiveType::ArchWall, wallRules, BimField::WallThickness);
+            const BimRange h = bimLimits(PrimitiveType::ArchWall, wallRules, BimField::WallHeight);
+            drawNumericControl("Thickness", &m_archWallThickness, 0.025f, t.min, t.max, "%.3f m");
+            drawNumericControl("Height", &m_archWallHeight, 0.10f, h.min, h.max, "%.2f m");
+        }
+
         ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Parametric BIM Elements:");
 
         float bimBtnW = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         // Two per row when the longest label fits a half-width button, else one per row
-        const bool bimFits = ImGui::CalcTextSize("+ Window Wall (1.2x1.2m)").x +
-                                 ImGui::GetStyle().FramePadding.x * 2.0f <=
-                             bimBtnW;
+        const bool bimFits =
+            ImGui::CalcTextSize("+ Window Wall").x + ImGui::GetStyle().FramePadding.x * 2.0f <=
+            bimBtnW;
         if (!bimFits)
             bimBtnW = -1.0f;
 
-        if (ImGui::Button("+ Wall (4m x 3m)", ImVec2(bimBtnW, 0.0f)))
+        if (ImGui::Button("+ Wall", ImVec2(bimBtnW, 0.0f)))
         {
             pushUndoState();
             for (auto& o : m_objects)
@@ -1098,8 +1052,8 @@ void CADApp::renderBimSection()
             obj.name = "Wall_" + std::to_string(m_objects.size() + 1);
             obj.primitiveType = PrimitiveType::ArchWall;
             obj.params.wallLength = 4.0f;
-            obj.params.wallThickness = 0.225f;
-            obj.params.wallHeight = 3.0f;
+            obj.params.wallThickness = m_archWallThickness;
+            obj.params.wallHeight = m_archWallHeight;
             obj.params.bimLayer = "A-WALL";
             obj.materialColor = {0.84f, 0.83f, 0.80f};
             obj.metallic = 0.10f;
@@ -1111,7 +1065,7 @@ void CADApp::renderBimSection()
         }
         if (bimFits)
             ImGui::SameLine();
-        if (ImGui::Button("+ Door Wall (0.9x2.1m)", ImVec2(bimBtnW, 0.0f)))
+        if (ImGui::Button("+ Door Wall", ImVec2(bimBtnW, 0.0f)))
         {
             pushUndoState();
             for (auto& o : m_objects)
@@ -1120,8 +1074,8 @@ void CADApp::renderBimSection()
             obj.name = "DoorWall_" + std::to_string(m_objects.size() + 1);
             obj.primitiveType = PrimitiveType::ArchDoor;
             obj.params.wallLength = 4.0f;
-            obj.params.wallThickness = 0.225f;
-            obj.params.wallHeight = 3.0f;
+            obj.params.wallThickness = m_archWallThickness;
+            obj.params.wallHeight = m_archWallHeight;
             obj.params.doorWidth = 0.90f;
             obj.params.doorHeight = 2.10f;
             obj.params.doorSwingAngle = 90.0f;
@@ -1135,7 +1089,7 @@ void CADApp::renderBimSection()
             rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
         }
 
-        if (ImGui::Button("+ Window Wall (1.2x1.2m)", ImVec2(bimBtnW, 0.0f)))
+        if (ImGui::Button("+ Window Wall", ImVec2(bimBtnW, 0.0f)))
         {
             pushUndoState();
             for (auto& o : m_objects)
@@ -1144,8 +1098,8 @@ void CADApp::renderBimSection()
             obj.name = "WindowWall_" + std::to_string(m_objects.size() + 1);
             obj.primitiveType = PrimitiveType::ArchWindow;
             obj.params.wallLength = 4.0f;
-            obj.params.wallThickness = 0.225f;
-            obj.params.wallHeight = 3.0f;
+            obj.params.wallThickness = m_archWallThickness;
+            obj.params.wallHeight = m_archWallHeight;
             obj.params.windowWidth = 1.20f;
             obj.params.windowHeight = 1.20f;
             obj.params.windowSillHeight = 0.90f;
@@ -1160,7 +1114,7 @@ void CADApp::renderBimSection()
         }
         if (bimFits)
             ImGui::SameLine();
-        if (ImGui::Button("+ Staircase (10 Steps)", ImVec2(bimBtnW, 0.0f)))
+        if (ImGui::Button("+ Stairs", ImVec2(bimBtnW, 0.0f)))
         {
             pushUndoState();
             for (auto& o : m_objects)
@@ -1182,7 +1136,7 @@ void CADApp::renderBimSection()
             rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
         }
 
-        if (fillButton("+ Gabled Roof (4.5x6m)"))
+        if (fillButton("+ Gabled Roof"))
         {
             pushUndoState();
             for (auto& o : m_objects)
@@ -1204,14 +1158,23 @@ void CADApp::renderBimSection()
             rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
         }
 
+        // Edit the selected element right where it was added
+        if (m_selectedIndex >= 0 && m_selectedIndex < static_cast<int>(m_objects.size()) &&
+            isEditableBim(m_objects[m_selectedIndex]))
+        {
+            ImGui::Separator();
+            ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Selected element:");
+            ImGui::PushID("bim-selected");
+            renderBimInspector(m_selectedIndex);
+            ImGui::PopID();
+        }
+
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "2D Continuous Wall Chain Tool:");
         wrapCheckbox("Tap Ground to Draw Continuous Walls", &m_archWallDrawMode);
         if (m_archWallDrawMode)
         {
-            drawNumericControl("Wall Thickness", &m_archWallThickness, 0.025f, 0.10f, 1.0f,
-                               "%.3f m");
-            drawNumericControl("Wall Height", &m_archWallHeight, 0.10f, 1.0f, 10.0f, "%.2f m");
+            ImGui::TextDisabled("Uses the new wall defaults above");
             ImGui::Text("Points in Chain: %zu", m_wallChainPoints.size());
             if (ImGui::Button("Clear Wall Chain", ImVec2(bimBtnW, 0.0f)))
             {

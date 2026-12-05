@@ -420,17 +420,16 @@ void CADApp::renderHelpWindow()
             "annotations) organized across industry-standard CAD layers (A-WALL, A-DOOR, A-WIND, "
             "A-DIMS, 3D-MESH).");
 
-        bulletItem(
-            "Architectural BIM Element Generators",
-            "Quickly stamp parametric architectural components:\n"
-            "- ArchWall: Solid concrete/masonry wall segment (L, T, H).\n"
-            "- ArchWallWithDoor: Wall with framed doorway cutout, jambs, header, and "
-            "90-degree open door leaf.\n"
-            "- ArchWallWithWindow: Wall with centered window cutout, timber frame, sill, and "
-            "glazing pane.\n"
-            "- ArchStaircase: Watertight parametric flight of stairs with customizable step "
-            "count, rise, and run.\n"
-            "- ArchRoof: Pitched gabled roof prism with eave overhangs.");
+        bulletItem("Architectural BIM Element Generators",
+                   "Quickly stamp parametric architectural components:\n"
+                   "- ArchWall: Solid concrete/masonry wall segment (L, T, H).\n"
+                   "- ArchWallWithDoor: Wall with framed doorway cutout, jambs, header, and "
+                   "open door leaf; the opening can sit anywhere along the wall (offset).\n"
+                   "- ArchWallWithWindow: Wall with window cutout, timber frame, sill, and glazing "
+                   "pane, placed by its offset along the wall.\n"
+                   "- ArchStaircase: Watertight parametric flight of stairs with customizable step "
+                   "count, rise, and run.\n"
+                   "- ArchRoof: Pitched gabled roof prism with eave overhangs.");
 
         bulletItem(
             "2D Continuous Wall Chain Tool",
