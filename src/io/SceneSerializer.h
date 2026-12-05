@@ -16,7 +16,7 @@ class SceneSerializer
 {
    public:
     static constexpr uint32_t MCAD_MAGIC = 0x4441434D;  // 'M', 'C', 'A', 'D'
-    static constexpr uint32_t MCAD_VERSION = 3;
+    static constexpr uint32_t MCAD_VERSION = 4;
     static constexpr uint32_t kMaxStringLen = 4096;
     static constexpr uint32_t kMaxSurfaceMaterials = 4096;
 
@@ -184,6 +184,11 @@ class SceneSerializer
                 writePod(file, static_cast<int32_t>(sm.preset));
             }
             writePod(file, static_cast<int32_t>(obj.selectedSurfaceId));
+
+            // Opening placement (MCAD_VERSION >= 4)
+            writePod(file, prm.doorOffset);
+            writePod(file, prm.windowOffset);
+            writePod(file, prm.openingFrameWidth);
         }
 
         file.close();
@@ -411,6 +416,17 @@ class SceneSerializer
                     return failTruncated(filepath);
                 }
                 obj.selectedSurfaceId = static_cast<int>(selectedSurfaceId);
+            }
+
+            // Opening placement (MCAD_VERSION >= 4); older files keep the defaults 0, 0, 0.05
+            if (version >= 4)
+            {
+                auto& prm = obj.params;
+                if (!(readPod(file, prm.doorOffset) && readPod(file, prm.windowOffset) &&
+                      readPod(file, prm.openingFrameWidth)))
+                {
+                    return failTruncated(filepath);
+                }
             }
 
             if (!file)

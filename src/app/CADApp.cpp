@@ -21,6 +21,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "scene/BimRules.h"
 #include "utils/math/Mat4.h"
 
 namespace app
@@ -182,6 +183,12 @@ void CADApp::restoreState(const HistoryState& state)
         }
 
         m_objects.push_back(std::move(obj));
+        // The snapshot mesh of a legacy BIM part with a CSG op is stale once it is reset
+        if (normalizeLegacyBim(m_objects.back()))
+        {
+            LOGI("restore: %s reset to an editable BIM part", m_objects.back().name.c_str());
+            rebuildObjectGeometry(m_objects.size() - 1);
+        }
     }
 
     m_selectedIndex = state.selectedIndex;

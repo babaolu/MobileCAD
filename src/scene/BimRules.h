@@ -49,6 +49,10 @@ bool isBimType(PrimitiveType type);
 // Editable BIM element: a BIM type whose geometry is still built from its parameters (not baked)
 bool isEditableBim(const SceneObject& obj);
 
+// Legacy files could store a BIM part with a CSG op (csgMode > 0), which the BIM inspector can't
+// edit; reset it to a plain BIM element (csgMode 0). Returns true if it was changed.
+bool normalizeLegacyBim(SceneObject& obj);
+
 // Current allowed range of a field, given the element's other parameters (min <= max always)
 BimRange bimLimits(PrimitiveType type, const PrimitiveParams& p, BimField field);
 

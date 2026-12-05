@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "scene/BimRules.h"
 #include "utils/math/Mat4.h"
 
 namespace app
@@ -355,6 +356,8 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
 
     for (size_t i = 0; i < m_objects.size(); ++i)
     {
+        if (normalizeLegacyBim(m_objects[i]))
+            LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
         rebuildObjectGeometry(i);
 
         // rebuildObjectGeometry() keeps the loaded surfaceMaterials and re-applies those with a
@@ -487,6 +490,8 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
 
     for (size_t i = 0; i < m_objects.size(); ++i)
     {
+        if (normalizeLegacyBim(m_objects[i]))
+            LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
         rebuildObjectGeometry(i);
     }
 

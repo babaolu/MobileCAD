@@ -137,6 +137,14 @@ bool isEditableBim(const SceneObject& obj)
     return isBimType(obj.primitiveType) && obj.params.csgMode != -1;
 }
 
+bool normalizeLegacyBim(SceneObject& obj)
+{
+    if (!isBimType(obj.primitiveType) || obj.params.csgMode <= 0)
+        return false;
+    obj.params.csgMode = 0;
+    return true;
+}
+
 BimRange bimLimits(PrimitiveType type, const PrimitiveParams& p, BimField field)
 {
     const float L = p.wallLength;

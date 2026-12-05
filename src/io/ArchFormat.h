@@ -24,7 +24,7 @@ class ArchFormat
 {
    public:
     static constexpr char MCADX_MAGIC[8] = {'M', 'C', 'A', 'D', 'X', '1', '0', '0'};
-    static constexpr uint32_t MCADX_VERSION = 1;
+    static constexpr uint32_t MCADX_VERSION = 2;  // reader also accepts 1
 
     // Fast CRC32 table calculation
     static uint32_t calculateCRC32(const uint8_t* data, size_t length)
@@ -170,6 +170,11 @@ class ArchFormat
             payload.write(reinterpret_cast<const char*>(&obj.params.roofRidgeHeight),
                           sizeof(float));
             payload.write(reinterpret_cast<const char*>(&obj.params.roofOverhang), sizeof(float));
+            // Opening placement (MCADX_VERSION >= 2)
+            payload.write(reinterpret_cast<const char*>(&obj.params.doorOffset), sizeof(float));
+            payload.write(reinterpret_cast<const char*>(&obj.params.windowOffset), sizeof(float));
+            payload.write(reinterpret_cast<const char*>(&obj.params.openingFrameWidth),
+                          sizeof(float));
 
             // Transform
             payload.write(reinterpret_cast<const char*>(&obj.position.x), sizeof(float));
@@ -300,7 +305,7 @@ class ArchFormat
 
         uint32_t version = 0;
         file.read(reinterpret_cast<char*>(&version), sizeof(version));
-        if (version != MCADX_VERSION)
+        if (version < 1 || version > MCADX_VERSION)
         {
             __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
                                 "ArchFormat: Unsupported .mcadx version %u", version);
@@ -429,6 +434,13 @@ class ArchFormat
             payload.read(reinterpret_cast<char*>(&obj.params.roofLength), sizeof(float));
             payload.read(reinterpret_cast<char*>(&obj.params.roofRidgeHeight), sizeof(float));
             payload.read(reinterpret_cast<char*>(&obj.params.roofOverhang), sizeof(float));
+            // Opening placement (MCADX_VERSION >= 2); version 1 keeps the defaults 0, 0, 0.05
+            if (version >= 2)
+            {
+                payload.read(reinterpret_cast<char*>(&obj.params.doorOffset), sizeof(float));
+                payload.read(reinterpret_cast<char*>(&obj.params.windowOffset), sizeof(float));
+                payload.read(reinterpret_cast<char*>(&obj.params.openingFrameWidth), sizeof(float));
+            }
 
             // Transform
             payload.read(reinterpret_cast<char*>(&obj.position.x), sizeof(float));
