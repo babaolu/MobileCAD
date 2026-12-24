@@ -5,6 +5,7 @@
 #include <initializer_list>
 
 #include "imgui.h"
+#include "ui/UiIcons.h"
 
 namespace app::ui
 {
@@ -22,6 +23,9 @@ bool fillButton(const char* label);
 // Button for the one main action (accent) or for Delete, Discard and Exit (danger)
 bool accentButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
 bool dangerButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
+// Icon above a small caption (the caption alone without the icon font); `active` marks a tab
+bool iconButton(const char* id, Icon icon, const char* label, ImVec2 size, bool enabled = true,
+                bool active = false);
 float buttonWidth(const char* label);
 float checkboxWidth(const char* label);
 // Width of a value box that can show any of `texts` without clipping

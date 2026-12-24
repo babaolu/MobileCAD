@@ -44,7 +44,7 @@ static bool isOverImGui(float x, float y)
     {
         // NoMouseInputs only: NoInputs is a composite that also contains the NoNav bits, so
         // testing it skipped windows that merely opt out of keyboard navigation (the
-        // "[ + Open CAD Menu ]" toggle), and their taps went to the canvas
+        // bars and the sheet), and their taps went to the canvas
         if (!w->Active || w->Hidden || w->IsFallbackWindow ||
             (w->Flags & ImGuiWindowFlags_NoMouseInputs))
             continue;

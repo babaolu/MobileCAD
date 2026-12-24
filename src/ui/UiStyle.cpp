@@ -257,7 +257,7 @@ ImVec2 CADApp::uiAreaMax() const
 }
 
 // Keep the current window fully inside the UI area (safe area + margin), shrinking it if needed.
-// Runs every frame, so it also catches user moves/resizes and the Compact/Full Width toggle.
+// Runs every frame, so it also catches user moves and resizes.
 void CADApp::keepCurrentWindowOnScreen()
 {
     const ImVec2 pos = ImGui::GetWindowPos();
@@ -288,6 +288,8 @@ void CADApp::applyTouchDragScroll()
     ImGuiWindow* hovered = g.HoveredWindow;
     if (!window || !hovered || hovered->RootWindow != window->RootWindow)
         return;
+    if (hovered != window && !ImGui::IsWindowChildOf(hovered, window, true, false))
+        return;  // the drag is outside this scrolling area (the sheet's handle, for example)
     if (g.MovingWindow || !ImGui::IsMouseDragging(ImGuiMouseButton_Left, kDragThreshold))
         return;
 

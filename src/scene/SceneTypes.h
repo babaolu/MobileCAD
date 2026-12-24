@@ -48,6 +48,23 @@ enum class SketchTool : int
     Triangle = 8
 };
 
+// Tabs of the bottom bar, and how far the sheet above it is open
+enum class UiTab : int
+{
+    Parts,
+    Add,
+    Edit,
+    View,
+    File
+};
+
+enum class SheetState : int
+{
+    Closed,
+    Half,
+    Full
+};
+
 struct PrimitiveParams
 {
     float width{1.6f};
@@ -353,8 +370,8 @@ struct SessionState
 
     std::string customFileName;
     std::string projectFile;  // last saved or loaded this session
-    bool showMenu{true};
-    bool fullWidth{true};
+    UiTab tab{UiTab::Parts};
+    SheetState sheet{SheetState::Closed};
     bool showGrid{true};
     bool showSolid{true};
     bool showWireframe{false};

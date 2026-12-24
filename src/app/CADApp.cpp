@@ -271,8 +271,8 @@ SessionState CADApp::exportSession() const
 
     s.customFileName = m_customFileName;
     s.projectFile = m_projectFile;
-    s.showMenu = m_showMenu;
-    s.fullWidth = m_fullWidth;
+    s.tab = m_tab;
+    s.sheet = m_sheet;
     s.showGrid = m_showGrid;
     s.showSolid = m_showSolid;
     s.showWireframe = m_showWireframe;
@@ -325,8 +325,8 @@ void CADApp::importSession(const SessionState& s)
 
     setCustomFileName(s.customFileName.c_str());
     m_projectFile = s.projectFile;
-    m_showMenu = s.showMenu;
-    m_fullWidth = s.fullWidth;
+    m_tab = s.tab;
+    m_sheet = s.sheet;
     m_showGrid = s.showGrid;
     m_showSolid = s.showSolid;
     m_showWireframe = s.showWireframe;

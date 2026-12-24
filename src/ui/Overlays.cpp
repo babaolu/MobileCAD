@@ -132,9 +132,9 @@ void CADApp::renderCaliperOverlay()
 
 void CADApp::compassRect(ImVec2* center, float* radius) const
 {
-    // Top-right of the UI area (design: 27 dp axis radius on a 32 dp backing disc)
+    // Right side, below the top bar (design: 27 dp axis radius on a 32 dp backing disc)
     *radius = dp(27.0f) + dp(5.0f);
-    *center = ImVec2(uiAreaMax().x - *radius - dp(10.0f), uiAreaMin().y + *radius + dp(6.0f));
+    *center = ImVec2(uiAreaMax().x - *radius, shellLayout().topBarBottom + dp(8.0f) + *radius);
 }
 
 void CADApp::renderCompassGizmo()

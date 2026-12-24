@@ -169,6 +169,55 @@ void drawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 
     font->RenderChar(drawList, size, pos, color, c);
 }
 
+bool iconButton(const char* id, Icon icon, const char* label, ImVec2 size, bool enabled,
+                bool active)
+{
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool pressed = ImGui::InvisibleButton(id, size);
+    const bool held = ImGui::IsItemActive();
+    ImGui::EndDisabled();
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float unit = ImGui::GetFontSize() / 15.0f;  // 1 dp: the text size is 15 dp
+    const ImVec2 mid(p.x + size.x * 0.5f, p.y + size.y * 0.5f);
+    ImVec4 textColor = active ? theme::kText : theme::kMutedText;
+    if (!enabled)
+        textColor.w = 0.4f;
+    if (held)
+        draw->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), theme::u32(theme::kPressed),
+                            8.0f * unit);
+
+    float captionSize = ImGui::GetFontSize();
+    float captionY = mid.y - captionSize * 0.5f;
+    if (iconsAvailable() && icon != Icon::None)
+    {
+        const float iconY = mid.y - 8.0f * unit;
+        const ImVec2 half(std::min(size.x * 0.5f - 2.0f * unit, 28.0f * unit), 14.0f * unit);
+        if (active)
+            draw->AddRectFilled(ImVec2(mid.x - half.x, iconY - half.y),
+                                ImVec2(mid.x + half.x, iconY + half.y), theme::u32(theme::kAccent),
+                                half.y);
+        ImVec4 iconColor = active ? theme::kOnColor : theme::kText;
+        if (!enabled)
+            iconColor.w = 0.4f;
+        drawIcon(draw, icon, ImVec2(mid.x, iconY), 24.0f * unit, theme::u32(iconColor));
+        captionSize = 11.5f * unit;
+        captionY = mid.y + 9.0f * unit;
+    }
+    else if (active)
+    {
+        draw->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), theme::u32(theme::kAccent),
+                            8.0f * unit);
+        textColor = theme::kOnColor;
+    }
+    ImFont* font = ImGui::GetFont();
+    const float w = font->CalcTextSizeA(captionSize, FLT_MAX, 0.0f, label).x;
+    draw->AddText(font, captionSize, ImVec2(mid.x - w * 0.5f, captionY), theme::u32(textColor),
+                  label);
+    return pressed;
+}
+
 float buttonWidth(const char* label)
 {
     return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;

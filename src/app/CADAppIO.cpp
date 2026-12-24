@@ -312,6 +312,11 @@ static bool fileExists(const std::string& path)
     return std::filesystem::exists(path, ec);
 }
 
+CADApp::ProjectFormat CADApp::currentFormat() const
+{
+    return m_projectFile.ends_with(".mcadx") ? ProjectFormat::Mcadx : ProjectFormat::Mcad;
+}
+
 void CADApp::requestSave(ProjectFormat format)
 {
     const std::string file =
@@ -345,6 +350,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
     if (m_objects.empty())
     {
         m_projectStatus = "Save error: Scene is empty";
+        showToast("Nothing to save: the scene is empty", true);
         return false;
     }
 
@@ -359,7 +365,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
                                                  "MobileCAD User", m_camera)
                      : io::SceneSerializer::saveWorkspace(path, m_objects);
     };
-    auto saved = [this, mcadx](const std::string& path)
+    auto saved = [&](const std::string& path)
     {
         char buf[256];
         snprintf(buf, sizeof(buf), "Saved %zu %s -> %s", m_objects.size(),
@@ -368,6 +374,9 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
         LOGI("%s", buf);
         m_projectFile = path;
         m_dirty = false;
+        showToast(path == downloadPath ? "Saved " + file + " to Download"
+                                       : "Saved " + file + " in the app's own storage",
+                  false);
         return true;
     };
 
@@ -390,6 +399,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
 
     m_projectStatus =
         mcadx ? "MCADX Save failed (check permissions)" : "Save failed (check permissions)";
+    showToast(m_projectStatus, true);
     LOGE("Failed to save project to both %s and %s", downloadPath.c_str(), internalPath.c_str());
     return false;
 }
@@ -496,7 +506,7 @@ void CADApp::openPickedFile(const std::string& path, const std::string& displayN
             {ext == ".mcadx" ? ProjectFormat::Mcadx : ProjectFormat::Mcad, {path}, displayName});
         return;
     }
-    // The window was recreated behind the picker, so the menu is back at the top
+    // The window was recreated behind the picker: show the result again
     m_showProjectStatus = true;
     if (!error.empty())
     {

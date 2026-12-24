@@ -271,7 +271,7 @@ class CADApp
     std::string m_exportPath;  // set by main.cpp
     std::string m_exportStatus;
     std::string m_projectStatus;
-    bool m_showProjectStatus{false};  // open the Project section and scroll to m_projectStatus
+    bool m_showProjectStatus{false};  // open the File tab and scroll to m_projectStatus
     std::string m_importStatus;
     std::vector<std::string> m_discoveredMeshFiles;
     int m_selectedMeshFileIdx{0};
@@ -284,6 +284,7 @@ class CADApp
         Mcad,
         Mcadx
     };
+    ProjectFormat currentFormat() const;     // of the open project file; .mcad if there is none
     void requestSave(ProjectFormat format);  // asks before replacing any other existing file
     bool saveProject(ProjectFormat format, bool replaceConfirmed);
     void renderReplaceConfirm();
@@ -311,9 +312,16 @@ class CADApp
     std::function<void(bool clearSession)> m_exitCallback;
     std::function<void()> m_openFileCallback;
 
-    // UI toolbar state
-    bool m_showMenu{true};
-    bool m_fullWidth{true};
+    // Shell state (ui/Shell.cpp)
+    UiTab m_tab{UiTab::Parts};
+    SheetState m_sheet{SheetState::Closed};
+    float m_sheetH{-1.0f};  // current height in px, eased; -1 until the first frame
+    bool m_sheetDragging{false};
+    float m_sheetDragStartH{0.0f};
+    float m_sheetDragDelta{0.0f};
+    std::string m_toast;  // short message below the top bar
+    bool m_toastError{false};
+    double m_toastTime{-100.0};
     bool m_showHelpWindow{false};
     int m_helpTab{0};
     bool m_helpExpandAll{false};
@@ -396,8 +404,30 @@ class CADApp
 
     // UI & Rendering
     void renderImGui();
-    // renderImGui() main-menu sections, drawn in this order inside "MobileCAD Studio"
-    void renderMenuHeader(float fullW, float compactW);  // stats, camera presets, undo/redo
+    // The shell around the 3D view (Shell.cpp). Positions in px; "min"/"max" are the safe area.
+    struct ShellLayout
+    {
+        ImVec2 min;
+        ImVec2 max;
+        float topBarBottom{0.0f};
+        float bottomBarTop{0.0f};
+        float halfH{0.0f};  // sheet heights
+        float fullH{0.0f};
+    };
+    ShellLayout shellLayout() const;
+    float sheetTargetHeight(const ShellLayout& l) const;
+    void openTab(UiTab tab);  // at half height if the sheet is closed
+    void showToast(const std::string& text, bool error);
+    void renderTopBar(const ShellLayout& l);
+    void renderBottomBar(const ShellLayout& l);
+    void renderSheet(const ShellLayout& l);
+    void renderSheetHandle(const ShellLayout& l, ImVec2 size);
+    void renderTabContent(float height);
+    std::string sheetTitle() const;
+    void renderViewButtons(const ShellLayout& l);
+    void renderToast(const ShellLayout& l);
+    // Tab contents
+    void renderStats();
     void renderSceneAssemblySection();
     void renderSketchSection();
     void renderSelectedPartSection();  // Transform Inspector, Parameters & CSG, Material
@@ -410,7 +440,6 @@ class CADApp
     void renderBimInspector(int objIndex);
     // Rect of the compass gizmo's backing disc (Overlays.cpp); UI placed at the top keeps clear
     void compassRect(ImVec2* center, float* radius) const;
-    void setShowMenu(bool show);  // logs the change
 
     // Last automatic BIM adjustment ("Adjusted: door width 1.40 -> 1.20 m to fit the wall"),
     // shown briefly by the BIM inspector
