@@ -338,6 +338,8 @@ class CADApp
 
     // Sync per-frame
     uint32_t m_currentFrame{0};
+    uint64_t m_submitSerial{0};          // last submitted frame
+    std::vector<uint64_t> m_slotSerial;  // per frame slot: serial its fence stands for
     uint32_t m_drawFrameCount{0};
 
     // Initialization

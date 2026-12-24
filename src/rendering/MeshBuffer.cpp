@@ -6,6 +6,9 @@
 namespace rendering
 {
 
+std::vector<MeshBuffer::Retired> MeshBuffer::s_retired;
+uint64_t MeshBuffer::s_submittedSerial = 0;
+
 VkVertexInputBindingDescription Vertex::getBindingDescription()
 {
     VkVertexInputBindingDescription bindingDescription{};
@@ -199,32 +202,46 @@ MeshBuffer& MeshBuffer::operator=(MeshBuffer&& other) noexcept
 
 void MeshBuffer::cleanup() noexcept
 {
-    if (m_device != VK_NULL_HANDLE)
+    if (m_device != VK_NULL_HANDLE &&
+        (m_vertexBuffer != VK_NULL_HANDLE || m_indexBuffer != VK_NULL_HANDLE))
     {
-        if (m_indexBuffer != VK_NULL_HANDLE)
-        {
-            vkDestroyBuffer(m_device, m_indexBuffer, nullptr);
-            m_indexBuffer = VK_NULL_HANDLE;
-        }
-        if (m_indexMemory != VK_NULL_HANDLE)
-        {
-            vkFreeMemory(m_device, m_indexMemory, nullptr);
-            m_indexMemory = VK_NULL_HANDLE;
-        }
-        if (m_vertexBuffer != VK_NULL_HANDLE)
-        {
-            vkDestroyBuffer(m_device, m_vertexBuffer, nullptr);
-            m_vertexBuffer = VK_NULL_HANDLE;
-        }
-        if (m_vertexMemory != VK_NULL_HANDLE)
-        {
-            vkFreeMemory(m_device, m_vertexMemory, nullptr);
-            m_vertexMemory = VK_NULL_HANDLE;
-        }
-        m_device = VK_NULL_HANDLE;
+        s_retired.push_back({m_device, m_vertexBuffer, m_vertexMemory, m_indexBuffer, m_indexMemory,
+                             s_submittedSerial});
     }
+    m_device = VK_NULL_HANDLE;
+    m_vertexBuffer = VK_NULL_HANDLE;
+    m_vertexMemory = VK_NULL_HANDLE;
+    m_indexBuffer = VK_NULL_HANDLE;
+    m_indexMemory = VK_NULL_HANDLE;
     m_vertexCount = 0;
     m_indexCount = 0;
+}
+
+void MeshBuffer::freeRetired(uint64_t completedSerial)
+{
+    size_t n = 0;
+    while (n < s_retired.size() && s_retired[n].serial <= completedSerial)
+    {
+        // Destroying VK_NULL_HANDLE is a no-op (meshes without indices)
+        const Retired& r = s_retired[n++];
+        vkDestroyBuffer(r.device, r.indexBuffer, nullptr);
+        vkFreeMemory(r.device, r.indexMemory, nullptr);
+        vkDestroyBuffer(r.device, r.vertexBuffer, nullptr);
+        vkFreeMemory(r.device, r.vertexMemory, nullptr);
+    }
+    s_retired.erase(s_retired.begin(), s_retired.begin() + static_cast<std::ptrdiff_t>(n));
+}
+
+void MeshBuffer::flushRetired()
+{
+    freeRetired(UINT64_MAX);
+    s_submittedSerial = 0;  // the next device counts its frames from the start
+}
+
+void MeshBuffer::abandonRetired()
+{
+    s_retired.clear();
+    s_submittedSerial = 0;
 }
 
 }  // namespace rendering

@@ -131,7 +131,6 @@ void CADApp::restoreState(const HistoryState& state)
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
-    vkDeviceWaitIdle(device);
 
     m_objects.clear();
     m_objects.reserve(state.objects.size());
@@ -383,6 +382,13 @@ void CADApp::cleanup()
     if (m_deviceLost)
     {
         LOGE("cleanup: device lost — skipping vkDestroy calls");
+        // The member destructors would still make them: drop the handles instead
+        m_objects.clear();
+        m_sketchLineMesh.reset();
+        m_gridMesh.reset();
+        rendering::MeshBuffer::abandonRetired();
+        (void)m_swapchain.release();
+        (void)m_vkContext.release();
         return;
     }
 

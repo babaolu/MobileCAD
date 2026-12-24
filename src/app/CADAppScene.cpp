@@ -196,8 +196,6 @@ void CADApp::rebuildObjectGeometry(size_t index)
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
 
-    vkDeviceWaitIdle(device);
-
     auto& obj = m_objects[index];
 
     // BIM parameters always go through the shared rules before building (UI edits, loads,
@@ -489,7 +487,6 @@ void CADApp::applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const S
     {
         auto device = m_vkContext->getDevice();
         auto physDevice = m_vkContext->getPhysicalDevice();
-        vkDeviceWaitIdle(device);
         obj.solidMesh = std::make_unique<rendering::MeshBuffer>(device, physDevice, obj.cpuVertices,
                                                                 obj.cpuIndices);
     }
@@ -514,7 +511,6 @@ void CADApp::rebuildSketchMesh()
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
-    vkDeviceWaitIdle(device);
 
     std::vector<rendering::Vertex> lineVerts;
     size_t n = m_sketchPoints.size();
@@ -813,7 +809,6 @@ void CADApp::applyCsgSubtract()
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
-    vkDeviceWaitIdle(device);
 
     // 4. Subtract combinedCutters from each participating +ve solid
     size_t cutCount = 0;
@@ -960,7 +955,6 @@ void CADApp::applyUnionOrGroup()
 
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
-    vkDeviceWaitIdle(device);
 
     SceneObject newObj;
     newObj.position = {0.0f, 0.0f, 0.0f};

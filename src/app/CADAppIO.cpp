@@ -373,9 +373,6 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
         return false;
     }
 
-    auto device = m_vkContext->getDevice();
-    vkDeviceWaitIdle(device);
-
     m_objects = std::move(loadedObjects);
     m_selectedIndex = m_objects.empty() ? -1 : 0;
 
@@ -507,9 +504,6 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
         if (!stem.empty())
             setCustomFileName(stem.c_str());
     }
-
-    auto device = m_vkContext->getDevice();
-    vkDeviceWaitIdle(device);
 
     m_objects = std::move(loadedObjects);
     m_selectedIndex = m_objects.empty() ? -1 : 0;

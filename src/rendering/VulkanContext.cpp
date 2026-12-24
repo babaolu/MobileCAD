@@ -2,6 +2,8 @@
 
 #include <android/native_window.h>
 
+#include "rendering/MeshBuffer.h"
+
 // Define Android surface types for dynamic loader dispatch
 #ifndef VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
 #define VK_KHR_ANDROID_SURFACE_EXTENSION_NAME "VK_KHR_android_surface"
@@ -83,6 +85,8 @@ VulkanContext::~VulkanContext()
     if (m_device != VK_NULL_HANDLE)
     {
         vkDeviceWaitIdle(m_device);
+        // Every MeshBuffer is gone by now (normal teardown and a failed CADApp::init() alike)
+        MeshBuffer::flushRetired();
     }
 
     if (m_device != VK_NULL_HANDLE)

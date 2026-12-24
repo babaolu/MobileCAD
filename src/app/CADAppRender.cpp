@@ -384,6 +384,8 @@ bool CADApp::drawFrame()
 
     VkFence fence = m_vkContext->getFence(frame);
     vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+    m_slotSerial.resize(m_vkContext->getMaxFrames(), 0);
+    rendering::MeshBuffer::freeRetired(m_slotSerial[frame]);
 
     VkSemaphore waitSem = m_vkContext->getWaitSemaphore(frame);
     VkSemaphore signalSem = m_vkContext->getSignalSemaphore(frame);
@@ -467,6 +469,9 @@ bool CADApp::drawFrame()
             m_deviceLost = true;
             return false;
         }
+
+        m_slotSerial[frame] = ++m_submitSerial;
+        rendering::MeshBuffer::setSubmittedSerial(m_submitSerial);
 
         VkPresentInfoKHR presentInfo{};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;

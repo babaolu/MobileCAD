@@ -20,6 +20,9 @@ struct Vertex
     static std::array<VkVertexInputAttributeDescription, 4> getAttributeDescriptions();
 };
 
+// Vertex/index buffers of one mesh. Destroying or replacing a MeshBuffer never frees its Vulkan
+// handles directly, since a submitted frame may still draw them: they go to a retire queue tagged
+// with the last submitted frame and are freed once that frame has completed. Render thread only.
 class MeshBuffer
 {
    public:
@@ -44,7 +47,24 @@ class MeshBuffer
     static uint32_t findMemoryType(VkPhysicalDevice physDevice, uint32_t typeFilter,
                                    VkMemoryPropertyFlags properties);
 
+    static void setSubmittedSerial(uint64_t serial) { s_submittedSerial = serial; }
+    static void freeRetired(uint64_t completedSerial);  // entries whose frame has completed
+    static void flushRetired();                         // everything; the device must be idle
+    static void abandonRetired();  // device lost: forget the handles without Vulkan calls
+
    private:
+    struct Retired
+    {
+        VkDevice device{VK_NULL_HANDLE};
+        VkBuffer vertexBuffer{VK_NULL_HANDLE};
+        VkDeviceMemory vertexMemory{VK_NULL_HANDLE};
+        VkBuffer indexBuffer{VK_NULL_HANDLE};
+        VkDeviceMemory indexMemory{VK_NULL_HANDLE};
+        uint64_t serial{0};
+    };
+    static std::vector<Retired> s_retired;  // serials ascend
+    static uint64_t s_submittedSerial;
+
     VkDevice m_device{VK_NULL_HANDLE};
     VkBuffer m_vertexBuffer{VK_NULL_HANDLE};
     VkDeviceMemory m_vertexMemory{VK_NULL_HANDLE};
@@ -54,7 +74,7 @@ class MeshBuffer
     VkDeviceMemory m_indexMemory{VK_NULL_HANDLE};
     uint32_t m_indexCount{0};
 
-    void cleanup() noexcept;
+    void cleanup() noexcept;  // retires the handles
     void createBuffer(VkDevice device, VkPhysicalDevice physicalDevice, VkDeviceSize size,
                       VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer,
                       VkDeviceMemory& bufferMemory);
