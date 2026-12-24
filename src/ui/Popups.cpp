@@ -473,7 +473,7 @@ void CADApp::setExitStep(ExitStep step)
                 }
                 const std::string name = m_customFileName;
                 if (std::filesystem::exists("/sdcard/Download/" + name + ".mcad") ||
-                    std::filesystem::exists("/data/data/com.mobilecad/files/" + name + ".mcad"))
+                    std::filesystem::exists(m_uiConfig.dataDir + "/" + name + ".mcad"))
                 {
                     setExitStep(ExitStep::ConfirmOverwrite);
                 }

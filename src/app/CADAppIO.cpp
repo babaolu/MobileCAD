@@ -103,8 +103,7 @@ bool CADApp::exportSTL()
 
     uint32_t triCount = static_cast<uint32_t>(combinedIndices.size() / 3);
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".stl";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".stl";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".stl";
 
     std::remove(downloadPath.c_str());
     bool ok = io::MeshExporter::exportBinarySTL(downloadPath, combinedVertices, combinedIndices);
@@ -191,8 +190,7 @@ bool CADApp::exportOBJ()
     }
 
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".obj";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".obj";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".obj";
 
     std::remove(downloadPath.c_str());
     bool ok = io::MeshExporter::exportWavefrontOBJ(downloadPath, parts);
@@ -235,8 +233,7 @@ bool CADApp::exportSTEP()
     }
 
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".step";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".step";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".step";
 
     std::remove(downloadPath.c_str());
     bool ok = io::StepExporter::exportSTEP(downloadPath, m_objects, m_customFileName);
@@ -277,8 +274,7 @@ bool CADApp::exportDXF()
     }
 
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".dxf";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".dxf";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".dxf";
 
     std::remove(downloadPath.c_str());
     bool ok = io::ArchFormat::exportDXF(downloadPath, m_objects, m_customFileName);
@@ -321,7 +317,7 @@ void CADApp::requestSave(ProjectFormat format)
     const std::string file =
         std::string(m_customFileName) + (format == ProjectFormat::Mcadx ? ".mcadx" : ".mcad");
     const std::string downloadPath = "/sdcard/Download/" + file;
-    const std::string internalPath = "/data/data/com.mobilecad/files/" + file;
+    const std::string internalPath = m_uiConfig.dataDir + "/" + file;
     const bool ownFile = downloadPath == m_projectFile;
     const bool replacesOther =
         fileExists(downloadPath) || (fileExists(internalPath) && internalPath != m_projectFile);
@@ -355,7 +351,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
     const bool mcadx = format == ProjectFormat::Mcadx;
     const std::string file = std::string(m_customFileName) + (mcadx ? ".mcadx" : ".mcad");
     const std::string downloadPath = "/sdcard/Download/" + file;
-    const std::string internalPath = "/data/data/com.mobilecad/files/" + file;
+    const std::string internalPath = m_uiConfig.dataDir + "/" + file;
 
     auto write = [this, mcadx](const std::string& path)
     {
@@ -455,8 +451,7 @@ bool CADApp::loadScene(const std::string& filepath)
 bool CADApp::loadWorkspace()
 {
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcad";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcad";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".mcad";
 
     if (loadWorkspaceFile(downloadPath))
         return true;
@@ -509,8 +504,7 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
 bool CADApp::loadMCADX()
 {
     const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcadx";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcadx";
+    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".mcadx";
 
     if (loadMCADXFile(downloadPath))
         return true;
@@ -649,8 +643,7 @@ bool CADApp::importMeshFile(const std::string& filepath)
 void CADApp::refreshDiscoveredFiles()
 {
     m_discoveredMeshFiles.clear();
-    const std::vector<std::string> scanDirs = {"/sdcard/Download",
-                                               "/data/data/com.mobilecad/files"};
+    const std::vector<std::string> scanDirs = {"/sdcard/Download", m_uiConfig.dataDir};
 
     for (const auto& dirPath : scanDirs)
     {

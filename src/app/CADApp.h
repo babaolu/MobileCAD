@@ -28,7 +28,7 @@ namespace app
 struct UiConfig
 {
     float densityScale{2.6f};  // AConfiguration density / 160 (dp -> px)
-    std::string dataDir;       // activity->internalDataPath (ui_prefs.txt, imgui.ini)
+    std::string dataDir;  // activity->internalDataPath (preferences, autosave, fallback for saves)
 };
 
 class CADApp
@@ -266,7 +266,7 @@ class CADApp
     bool m_vsyncChanged{false};
 
     // Export & Workspace state
-    std::string m_exportPath{"/data/data/com.mobilecad/files/part_export.stl"};
+    std::string m_exportPath;  // set by main.cpp
     std::string m_exportStatus;
     std::string m_projectStatus;
     std::string m_importStatus;
