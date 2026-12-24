@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+> **Picking up work?** Read [HANDOFF.md](HANDOFF.md) first: current state, next tasks, decisions and traps.
+> Update its "Now" section before you stop.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
