@@ -3,6 +3,7 @@
 // Touch-friendly ImGui layout helpers shared by the CADApp panels and controls (UiWidgets.cpp)
 
 #include <initializer_list>
+#include <string>
 
 #include "imgui.h"
 #include "ui/UiIcons.h"
@@ -12,8 +13,6 @@ namespace app::ui
 
 // SameLine() if an item of width nextW still fits on the current line, else a new line
 void sameLineOrWrap(float nextW);
-// CollapsingHeader whose title wraps when wider than the window (same ID as CollapsingHeader)
-bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags = 0);
 // Checkbox whose label wraps when wider than the window
 bool wrapCheckbox(const char* label, bool* v);
 // Combo at least as wide as its longest option; label on its own line if it doesn't fit
@@ -28,6 +27,29 @@ bool iconButton(const char* id, Icon icon, const char* label, ImVec2 size, bool 
                 bool active = false);
 float buttonWidth(const char* label);
 float checkboxWidth(const char* label);
+// Scrolls the current window by dragging its content. Call before End() or EndChild().
+void applyTouchDragScroll();
+// Heading of a group of controls
+void groupTitle(const char* title);
+// Result of the last action: red if it reports a problem, else green
+void statusText(const std::string& text);
+// Equal-width choices of which one is active; returns true when `current` changed
+bool segmentedTabs(const char* const labels[], int count, int* current, float height,
+                   float endMargin);
+
+// Buttons of equal width, `perRow` to a line, or one per line if a label would not fit
+class ButtonRow
+{
+   public:
+    explicit ButtonRow(std::initializer_list<const char*> labels, int perRow = 2);
+    bool button(const char* label);
+
+   private:
+    int m_perRow;
+    int m_index{0};
+    float m_width;
+};
+
 // Width of a value box that can show any of `texts` without clipping
 float valueBoxWidth(std::initializer_list<const char*> texts);
 

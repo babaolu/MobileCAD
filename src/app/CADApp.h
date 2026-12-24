@@ -314,6 +314,8 @@ class CADApp
 
     // Shell state (ui/Shell.cpp)
     UiTab m_tab{UiTab::Parts};
+    AddPage m_addPage{AddPage::Shapes};
+    EditPage m_editPage{EditPage::Size};
     SheetState m_sheet{SheetState::Closed};
     float m_sheetH{-1.0f};  // current height in px, eased; -1 until the first frame
     bool m_sheetDragging{false};
@@ -426,17 +428,30 @@ class CADApp
     std::string sheetTitle() const;
     void renderViewButtons(const ShellLayout& l);
     void renderToast(const ShellLayout& l);
-    // Tab contents
+    // Tab contents (Tab*.cpp), and the row of sub-tabs above them
+    void renderSubTabs();
+    void renderPartsTab();
+    void renderPartList();
+    void duplicateSelectedPart();
+    void deleteSelectedPart();
+    void renderAddTab();
+    void renderShapesPage();
+    void renderBuildingPage();
+    void renderSketchPage();
+    void addShape(PrimitiveType type);
+    void addBuildingElement(PrimitiveType type);
+    void stampSketchShape();  // at the origin
+    void editNewPart();       // opens Edit > Size
+    void renderEditTab();
+    void renderSizePage(size_t selIdx);
+    void renderMaterialPage(size_t selIdx);
+    void renderViewTab();
+    void renderMeasureControls();
     void renderStats();
-    void renderSceneAssemblySection();
-    void renderSketchSection();
-    void renderSelectedPartSection();  // Transform Inspector, Parameters & CSG, Material
-    void renderCaliperSection();
-    void renderDisplaySection();
-    void renderBimSection();
-    void renderProjectSection();
-    void renderHelpExitButtons();
-    // Grouped BIM editor for an editable BIM element (PanelBim.cpp); callers PushID a scope
+    void renderFileTab();
+    void renderFileScanner();
+    static const char* partTypeName(const SceneObject& obj);
+    // Grouped BIM editor for an editable BIM element (PanelBim.cpp)
     void renderBimInspector(int objIndex);
     // Rect of the compass gizmo's backing disc (Overlays.cpp); UI placed at the top keeps clear
     void compassRect(ImVec2* center, float* radius) const;
@@ -504,7 +519,6 @@ class CADApp
 
     // Touch window behaviour (call between Begin and End of the window)
     void keepCurrentWindowOnScreen();
-    void applyTouchDragScroll();
 
     // On-screen numeric keypad state
     struct NumpadState

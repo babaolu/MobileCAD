@@ -58,6 +58,20 @@ enum class UiTab : int
     File
 };
 
+enum class AddPage : int
+{
+    Shapes,
+    Building,
+    Sketch
+};
+
+enum class EditPage : int
+{
+    Size,
+    Position,
+    Material
+};
+
 enum class SheetState : int
 {
     Closed,
@@ -371,6 +385,8 @@ struct SessionState
     std::string customFileName;
     std::string projectFile;  // last saved or loaded this session
     UiTab tab{UiTab::Parts};
+    AddPage addPage{AddPage::Shapes};
+    EditPage editPage{EditPage::Size};
     SheetState sheet{SheetState::Closed};
     bool showGrid{true};
     bool showSolid{true};

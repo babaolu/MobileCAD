@@ -270,6 +270,7 @@ void CADApp::renderSheet(const ShellLayout& l)
 
     if (visible)
     {
+        renderSubTabs();
         const float contentH = ImGui::GetContentRegionAvail().y;
         if (contentH > 1.0f)
             renderTabContent(contentH);
@@ -323,18 +324,51 @@ void CADApp::renderSheetHandle(const ShellLayout& l, ImVec2 size)
 
 std::string CADApp::sheetTitle() const
 {
+    if (m_tab == UiTab::Edit && m_selectedIndex >= 0 &&
+        m_selectedIndex < static_cast<int>(m_objects.size()))
+    {
+        const SceneObject& obj = m_objects[static_cast<size_t>(m_selectedIndex)];
+        return obj.name + " - " + partTypeName(obj);
+    }
     return kTabs[static_cast<int>(m_tab)].label;
 }
 
-// The scrolling part of the sheet. Each tab is its own child window, so it keeps its scroll
+// Add and Edit have sub-tabs, which stay in place while the page below them scrolls
+void CADApp::renderSubTabs()
+{
+    static const char* const kAddPages[] = {"Shapes", "Building", "Sketch"};
+    static const char* const kEditPages[] = {"Size", "Position", "Material"};
+    const bool add = m_tab == UiTab::Add;
+    const bool edit = m_tab == UiTab::Edit && m_selectedIndex >= 0 &&
+                      m_selectedIndex < static_cast<int>(m_objects.size());
+    if ((!add && !edit) || ImGui::GetContentRegionAvail().y < touchTarget())
+        return;
+    ImGui::Indent(dp(16.0f));
+    int page = add ? static_cast<int>(m_addPage) : static_cast<int>(m_editPage);
+    if (segmentedTabs(add ? kAddPages : kEditPages, 3, &page, touchTarget(), dp(16.0f)))
+    {
+        if (add)
+            m_addPage = static_cast<AddPage>(page);
+        else
+            m_editPage = static_cast<EditPage>(page);
+    }
+    ImGui::Unindent(dp(16.0f));
+}
+
+// The scrolling part of the sheet. Each page is its own child window, so it keeps its scroll
 // position.
 void CADApp::renderTabContent(float height)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(dp(16.0f), dp(8.0f)));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
+    const int page = m_tab == UiTab::Add    ? static_cast<int>(m_addPage)
+                     : m_tab == UiTab::Edit ? static_cast<int>(m_editPage)
+                                            : 0;
+    const std::string id =
+        std::string(kTabs[static_cast<int>(m_tab)].label) + "/" + std::to_string(page);
     const bool visible =
-        ImGui::BeginChild(kTabs[static_cast<int>(m_tab)].label, ImVec2(0.0f, height),
-                          ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNav);
+        ImGui::BeginChild(id.c_str(), ImVec2(0.0f, height), ImGuiChildFlags_AlwaysUseWindowPadding,
+                          ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar(2);
     if (visible)
     {
@@ -342,23 +376,19 @@ void CADApp::renderTabContent(float height)
         switch (m_tab)
         {
         case UiTab::Parts:
-            renderSceneAssemblySection();
+            renderPartsTab();
             break;
         case UiTab::Add:
-            renderBimSection();
-            renderSketchSection();
+            renderAddTab();
             break;
         case UiTab::Edit:
-            renderSelectedPartSection();
+            renderEditTab();
             break;
         case UiTab::View:
-            renderStats();
-            renderCaliperSection();
-            renderDisplaySection();
+            renderViewTab();
             break;
         case UiTab::File:
-            renderProjectSection();
-            renderHelpExitButtons();
+            renderFileTab();
             break;
         }
         ImGui::PopTextWrapPos();

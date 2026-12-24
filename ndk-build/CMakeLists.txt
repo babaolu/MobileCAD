@@ -113,7 +113,11 @@ set(SOURCES
     ../src/ui/Popups.cpp
     ../src/ui/Overlays.cpp
     ../src/ui/PanelHelp.cpp
-    ../src/ui/PanelMain.cpp
+    ../src/ui/TabParts.cpp
+    ../src/ui/TabAdd.cpp
+    ../src/ui/TabEdit.cpp
+    ../src/ui/TabView.cpp
+    ../src/ui/TabFile.cpp
     ../src/ui/Shell.cpp
     ../src/ui/PanelBim.cpp
     ../src/rendering/VulkanContext.cpp

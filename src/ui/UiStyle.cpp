@@ -280,7 +280,7 @@ void CADApp::keepCurrentWindowOnScreen()
 // window's content passes the threshold, scroll the innermost scrollable window under it and
 // release the item that was pressed, so it does not fire on lift. A still hold (ButtonRepeat
 // steppers) and a quick tap are below the threshold and behave as before.
-void CADApp::applyTouchDragScroll()
+void ui::applyTouchDragScroll()
 {
     constexpr float kDragThreshold = 14.0f;
     ImGuiContext& g = *GImGui;

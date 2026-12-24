@@ -23,25 +23,44 @@ const char* bimTypeName(PrimitiveType t)
     case PrimitiveType::ArchWall:
         return "Wall";
     case PrimitiveType::ArchDoor:
-        return "Door Wall";
+        return "Door wall";
     case PrimitiveType::ArchWindow:
-        return "Window Wall";
+        return "Window wall";
     case PrimitiveType::ArchStair:
         return "Stairs";
     case PrimitiveType::ArchRoof:
-        return "Gabled Roof";
+        return "Gabled roof";
     default:
         return "Element";
     }
 }
 
-void groupTitle(const char* title)
-{
-    ImGui::Spacing();
-    ImGui::TextColored(theme::kAccentText, "%s", title);
-}
-
 }  // namespace
+
+const char* CADApp::partTypeName(const SceneObject& obj)
+{
+    if (isEditableBim(obj))
+        return bimTypeName(obj.primitiveType);
+    if (obj.params.csgMode == -1)
+        return "Combined solid";
+    if (obj.params.csgMode > 0)
+        return "Solid with operation";
+    switch (obj.primitiveType)
+    {
+    case PrimitiveType::Box:
+        return "Box";
+    case PrimitiveType::Cylinder:
+        return "Cylinder";
+    case PrimitiveType::Sphere:
+        return "Sphere";
+    case PrimitiveType::Extrude:
+        return "Extruded sketch";
+    case PrimitiveType::Revolve:
+        return "Revolved sketch";
+    default:
+        return "Part";
+    }
+}
 
 void CADApp::renderBimInspector(int objIndex)
 {
@@ -52,7 +71,6 @@ void CADApp::renderBimInspector(int objIndex)
         return;
     const PrimitiveType type = m_objects[idx].primitiveType;
 
-    ImGui::TextColored(theme::kText, "%s: %s", bimTypeName(type), m_objects[idx].name.c_str());
     ImGui::TextDisabled("Layer %s", m_objects[idx].params.bimLayer.c_str());
 
     auto onChanged = [this, idx]() { rebuildObjectGeometry(idx); };
@@ -127,7 +145,7 @@ void CADApp::renderBimInspector(int objIndex)
         float riser = 0.0f;
         float going = 0.0f;
         const bool comfortable = stairInComfortRange(m_objects[idx].params, &riser, &going);
-        ImGui::Text("Riser %.3f m | Going %.3f m", riser, going);
+        ImGui::Text("Riser %.3f m, going %.3f m", riser, going);
         if (!comfortable)
         {
             ImGui::TextColored(theme::kWarning,

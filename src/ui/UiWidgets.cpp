@@ -1,6 +1,8 @@
 #include "ui/UiWidgets.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cfloat>
 #include <string>
 
 #include "imgui_internal.h"
@@ -16,31 +18,6 @@ void sameLineOrWrap(float nextW)
     ImGui::SameLine();
     if (ImGui::GetContentRegionAvail().x < nextW)
         ImGui::NewLine();
-}
-
-// CollapsingHeader whose title wraps inside the header when it is wider than the window (a long
-// title at a large UI size would otherwise widen the window content). Same ID as
-// ImGui::CollapsingHeader(label), so the open state is shared.
-bool sectionHeader(const char* label, ImGuiTreeNodeFlags flags)
-{
-    const ImGuiStyle& st = ImGui::GetStyle();
-    const float textX = ImGui::GetFontSize() + st.FramePadding.x * 3.0f;  // arrow + spacing
-    const float avail = ImGui::GetContentRegionAvail().x;
-    if (textX + ImGui::CalcTextSize(label, nullptr, true).x + st.FramePadding.x <= avail)
-        return ImGui::CollapsingHeader(label, flags);
-
-    const ImGuiID id = ImGui::GetID(label);
-    const bool open =
-        ImGui::TreeNodeBehavior(id, flags | ImGuiTreeNodeFlags_CollapsingHeader, "##");
-    const ImVec2 rmin = ImGui::GetItemRectMin();
-    const ImVec2 rmax = ImGui::GetItemRectMax();
-    const float wrapW = std::max(1.0f, (rmax.x - rmin.x) - textX - st.FramePadding.x);
-    const char* labelEnd = ImGui::FindRenderedTextEnd(label);
-    const ImVec2 ts = ImGui::CalcTextSize(label, labelEnd, false, wrapW);
-    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
-                                        ImVec2(rmin.x + textX, (rmin.y + rmax.y - ts.y) * 0.5f),
-                                        ImGui::GetColorU32(ImGuiCol_Text), label, labelEnd, wrapW);
-    return open;
 }
 
 // Checkbox whose label wraps when it is wider than the window; tapping the text still toggles it
@@ -67,6 +44,35 @@ bool wrapCheckbox(const char* label, bool* v)
     return changed;
 }
 
+// Combo whose list has touch-sized rows and scrolls by dragging
+static bool touchCombo(const char* id, int* current, const char* const items[], int count)
+{
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f),
+                                        ImVec2(FLT_MAX, ImGui::GetIO().DisplaySize.y * 0.5f));
+    const bool valid = *current >= 0 && *current < count;
+    if (!ImGui::BeginCombo(id, valid ? items[*current] : ""))
+        return false;
+    bool changed = false;
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+    for (int i = 0; i < count; ++i)
+    {
+        ImGui::PushID(i);
+        const bool selected = i == *current;
+        if (ImGui::Selectable(items[i], selected, 0, ImVec2(0.0f, ImGui::GetFrameHeight())))
+        {
+            changed = !selected;
+            *current = i;
+        }
+        if (selected)
+            ImGui::SetItemDefaultFocus();
+        ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+    applyTouchDragScroll();
+    ImGui::EndCombo();
+    return changed;
+}
+
 // Combo wide enough for its longest option; the label goes on its own line when it doesn't fit
 // beside the combo
 bool fittedCombo(const char* label, int* current, const char* const items[], int count)
@@ -81,12 +87,12 @@ bool fittedCombo(const char* label, int* current, const char* const items[], int
     if (std::max(comboW, avail * 0.6f) + st.ItemInnerSpacing.x + labelW <= avail)
     {
         ImGui::SetNextItemWidth(avail - st.ItemInnerSpacing.x - labelW);
-        return ImGui::Combo(label, current, items, count);
+        return touchCombo(label, current, items, count);
     }
     ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::PushID(label);
-    bool changed = ImGui::Combo("##combo", current, items, count);
+    bool changed = touchCombo("##combo", current, items, count);
     ImGui::PopID();
     return changed;
 }
@@ -125,6 +131,69 @@ bool fillButton(const char* label)
     wrapped += "###";
     wrapped += label;
     return ImGui::Button(wrapped.c_str(), ImVec2(-1.0f, 0.0f));
+}
+
+void groupTitle(const char* title)
+{
+    ImGui::Spacing();
+    ImGui::TextColored(theme::kAccentText, "%s", title);
+}
+
+void statusText(const std::string& text)
+{
+    std::string lower = text;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const bool problem = lower.find("error") != std::string::npos ||
+                         lower.find("fail") != std::string::npos ||
+                         lower.find("cannot") != std::string::npos;
+    ImGui::TextColored(problem ? theme::kErrorText : theme::kSuccess, "%s", text.c_str());
+}
+
+bool segmentedTabs(const char* const labels[], int count, int* current, float height,
+                   float endMargin)
+{
+    const float gap = ImGui::GetStyle().ItemSpacing.x * 0.5f;
+    const float n = static_cast<float>(count);
+    const float w = (ImGui::GetContentRegionAvail().x - endMargin - gap * (n - 1.0f)) / n;
+    bool changed = false;
+    for (int i = 0; i < count; ++i)
+    {
+        if (i > 0)
+            ImGui::SameLine(0.0f, gap);
+        const bool active = i == *current;
+        if (active)
+            theme::pushAccentButton();
+        if (ImGui::Button(labels[i], ImVec2(w, height)) && !active)
+        {
+            *current = i;
+            changed = true;
+        }
+        if (active)
+            theme::popButtonColors();
+    }
+    return changed;
+}
+
+ButtonRow::ButtonRow(std::initializer_list<const char*> labels, int perRow) : m_perRow(perRow)
+{
+    float widest = 0.0f;
+    for (const char* l : labels)
+        widest = std::max(widest, buttonWidth(l));
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const auto widthFor = [&](int n)
+    { return (avail - gap * static_cast<float>(n - 1)) / static_cast<float>(n); };
+    while (m_perRow > 1 && widthFor(m_perRow) < widest)
+        m_perRow /= 2;
+    m_width = widthFor(m_perRow);
+}
+
+bool ButtonRow::button(const char* label)
+{
+    if (m_index++ % m_perRow != 0)
+        ImGui::SameLine();
+    return ImGui::Button(label, ImVec2(m_width, 0.0f));
 }
 
 bool accentButton(const char* label, ImVec2 size)
