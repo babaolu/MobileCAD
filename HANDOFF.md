@@ -13,87 +13,38 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 ## Now
 
-_Last updated: 2026-12-24 17:09 (Africa/Lagos)._
+_Last updated: 2026-12-24 18:05 (Africa/Lagos)._
 
-**Task E (BIM editing) is finished and pushed.** `origin/main` and the laptop are at `0bd8270`; the same
-code is on the phone. All device checks passed, including steppers on BIM, Transform and integer fields.
-Evidence: `~/MobileCAD-shots/E/final/` on the laptop.
+**Task F (safety fixes) is finished.** Nine commits, `ac3f6d4` to `0dee4d6`; that code is on the phone.
+All device checks passed. The Vulkan validation layer wasn't available on the phone or laptop, so the
+stress test ran without it. Evidence: `~/MobileCAD-shots/F/` on the laptop.
 
 - Termux still needs `git pull --ff-only origin main`.
-- `HANDOFF.md` and its pointers in `AGENTS.md` / `CLAUDE.md` are uncommitted. The owner asked for them:
-  commit them first, as `docs: add HANDOFF.md`, then delete this bullet.
-- Next: task F.
+- Next: the owner picks from "Found during task F", or D2.
 
-**Waiting on the owner:** `my_cad_project.*` is missing from the phone's Download folder (cause unknown;
-it was gone before the 24 Dec testing). A backup of the `.mcad` (6 parts, sha256 `37e9d653...`) is at
-`~/MobileCAD-shots/E/g/backup_my_cad_project.mcad`. Ask before copying it back.
+**Waiting on the owner:** `my_cad_project.mcad` is back in the phone's Download folder (sha256
+`37e9d653...`), but **the app can't open it**, most likely because Android only lets it read Download files
+it created itself and this one was copied in over adb. The backup is still at
+`~/MobileCAD-shots/E/g/backup_my_cad_project.mcad`. A copy in the app's own `files/` folder should load,
+because "Load Workspace" falls back to it (not tried). Ask first.
 
 ---
 
 ## Next tasks, in order
 
-### F. Safety fixes, then editing stutter (next)
-The owner starts this task by asking for it. One commit per numbered item, in this order, each building with no new project warnings.
-Items 1-3 were found by reading the code and have not been reproduced on the phone.
-
-1. **A failed save destroys the old file.** `saveWorkspace()` and `saveMCADX()` (`CADAppIO.cpp`) call
-   `std::remove()` on the existing file before writing the new one. Write to `<name>.tmp` beside it, then
-   rename over the target, as `autosave()` does. On any failure keep the old file, remove the `.tmp`, and
-   only then use the internal-storage fallback. The status text must say which path was really written.
-2. **Possible permanent freeze.** `drawFrame()` (`CADAppRender.cpp`) resets the frame's fence, and if
-   `vkAcquireNextImageKHR` then returns OUT_OF_DATE it returns without submitting. The next frame waits
-   on that fence forever. Reset the fence only just before `vkQueueSubmit`. Treat SUBOPTIMAL on acquire
-   as success (the image is acquired); the present path already recreates the swapchain. Both recreate
-   paths in `drawFrame()` also need `vkDeviceWaitIdle` before `cleanupSwapchain()`.
-3. **GPU buffers freed while in use, and the edit stall.** "Delete" (`PanelMain.cpp`) and the
-   `m_sketchLineMesh.reset()` calls free buffers the previous frame may still be drawing. Elsewhere this is
-   avoided with `vkDeviceWaitIdle`, which is the stall on every stepper step. One fix for both:
-   - `MeshBuffer` destruction and move-assignment hand their Vulkan handles to a retire queue instead of
-     destroying them, so every erase, clear and replace is covered.
-   - Tag each entry with the serial of the last submitted frame. Record the serial per frame slot; after
-     that slot's fence wait, free entries whose serial has completed. Don't assume the slot always
-     advances: `drawFrame()` can return early.
-   - Flush the queue after `vkDeviceWaitIdle` at teardown, before the device is destroyed. If
-     `m_deviceLost`, make no Vulkan destroy calls, as `cleanup()` does now.
-   - Then remove `vkDeviceWaitIdle` from the mesh rebuild, sketch, material, CSG, undo and load paths.
-     Keep it for resize, VSync change, swapchain recreation and teardown.
-   - Measure first: log the average and worst rebuild time and the live and retired buffer counts while
-     holding a stepper for 5 s on a Door Wall, before and after. Remove the logging before committing.
-4. **Double rebuild.** In `renderSelectedPartSection()`, controls given `onGeomChanged` rebuild, then
-   `if (changed)` rebuilds again. Rebuild exactly once per change, including for controls that have no
-   callback (CSG combo, primitive radios).
-5. **Duplicate loses materials.** Also copy `materialPreset`, `materialColor`, `metallic`, `roughness`,
-   `surfaceMaterials` and `selectedSurfaceId`. Preset 0 surfaces with custom metallic or roughness need
-   the `applySurfaceMaterial()` step that `loadWorkspaceFile()` uses.
-6. **Project name and overwriting.**
-   - Split loading from naming: autosave restore must not rename the project (drop the `main.cpp`
-     workaround). A user load of `.mcad` sets the name as now; make a user load of `.mcadx` do the same.
-   - Remember the file last saved or loaded in this session, in `SessionState` too. Saving to that same
-     path stays one tap. Saving over any other existing file asks "<file> already exists. Replace it?"
-     [Replace] [Cancel], as a top-level popup. Applies to `.mcad` and `.mcadx`, not to mesh exports.
-     The exit flow keeps its own dialog and must not ask twice.
-7. **Hardcoded path.** Replace every `/data/data/com.mobilecad/files` in `src/` with the activity's
-   `internalDataPath` (already passed in as `UiConfig::dataDir`).
-8. **Cancelled touch counts as a tap.** In `releaseImGuiPointer()` (`TouchRouter.cpp`) move the pointer
-   away before releasing the button.
-9. **Docs.** `AGENTS.md`: `android_main` is no longer at `main.cpp:125`, `minSdk` doesn't match the
-   manifest (29), and the source layout lacks `BimRules` and `PanelBim`. Remove the duplicated second half
-   of `MOBILECAD_CONTEXT.md`. Don't rewrite anything else.
-
-**Device checks** (screenshots in `~/MobileCAD-shots/F/`, file name `e_test` only):
-- a. Save, change something, save again: one tap, no dialog. Rename to a second existing `e_test2`: the
-  dialog appears; Cancel leaves the file's sha256 unchanged, Replace changes it. Repeat for `.mcadx`.
-- b. Force a failed save (debug-only change, then revert): the old file is byte-identical and no `.tmp`
-  is left behind.
-- c. Toggle VSync, dark mode, and `wm size` (then reset it) several times: the app keeps drawing.
-- d. Before and after timings from item 3. Retired buffers return to 0 when idle and don't grow.
-- e. 30 fast cycles of add, step, delete and undo, plus sketch add and clear: no crash, same PID. If the
-  Vulkan validation layer is available, run it here and report any error; if not, say so.
-- f. Duplicate a part with a preset, one with custom metallic/roughness, and one with a single coloured
-  face: each copy matches, also after save and load.
-- g. After HOME and `am kill`, autosave restores the scene and the project isn't named "autosave".
-- h. Cancel a touch on a stepper and on a normal button: nothing happens. A tap and a hold still work.
-- i. Regression: undo/redo, Subtract and Union, Save & Exit, Discard & Exit, swipe over steppers.
+### Found during task F (not fixed, owner decides)
+1. **Editing still stutters.** Removing the GPU wait didn't help: a Door Wall step takes about 34 ms on
+   average and 53 ms at worst, before and after. 33.6 ms of it is CPU geometry building (Manifold), in an
+   unoptimised Debug build. Try optimising the geometry code and Manifold in that build first.
+2. **Wrong size after a resize.** `onWindowResized()` can read the surface size before Android updates it,
+   so the picture stays stretched until the next resize. Over all counted `wm size` runs it
+   hit 24 of 194 resizes on `0bd8270` and 46 of 194 on `0dee4d6`. It was there before task F and varies a
+   lot between launches (0 to 10 of 21), but task F may have made it more frequent.
+3. **"Default (Multi-Face)" doesn't restore the face colours** on a part that had another preset. The old
+   colour stays until a rebuild or reload, so a duplicate, which is rebuilt, looks different.
+4. **CSG Op undo:** the combo saves the undo state after changing the value, so undo keeps the new value.
+5. **Load after a fallback save** still tries the older Download file first.
+6. **Files the app didn't create** in Download can't be opened (see "Now").
 
 ### D2. More intuitive UI
 Toolbar for common actions; an inspector showing only the selected part's settings; a consistent theme;
@@ -118,6 +69,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 | C. UI scaling | Density-based `dp()`, Roboto font, real safe-area insets, UI size setting |
 | D1. Code split | `CADApp.cpp` went from 7,161 to ~440 lines; layout is in `AGENTS.md` |
 | E. BIM editing | Per-type inspector, opening offsets, limits in `scene/BimRules`, confirm before baking |
+| F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
 
 ---
 
@@ -138,6 +90,9 @@ owner: clear the GitHub Actions billing lock and create the secret.
 - **Protect the owner's files.** Never save tests as `my_cad_project`. Set the file name to `e_test`
   first and delete `e_test.*` afterwards.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
+- Build with `ninja -j2 -C build` before `build_laptop.sh`: 8 parallel compilers ran the 7 GB laptop out of
+  memory.
+- `wm size` tests shrink the saved menu window. Back up `files/imgui.ini` and restore it afterwards.
 - Never uninstall the app and never generate a new debug key: either one can cost the app's saved data.
 - Don't edit `external/`; it is fetched and pinned.
 - Hit-test ImGui windows with `NoMouseInputs`, not `NoInputs`: the latter includes the `NoNav` bits, which
