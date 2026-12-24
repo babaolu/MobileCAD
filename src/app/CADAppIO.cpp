@@ -310,7 +310,41 @@ bool CADApp::exportDXF()
     return false;
 }
 
-bool CADApp::saveWorkspace()
+static bool fileExists(const std::string& path)
+{
+    std::error_code ec;
+    return std::filesystem::exists(path, ec);
+}
+
+void CADApp::requestSave(ProjectFormat format)
+{
+    const std::string file =
+        std::string(m_customFileName) + (format == ProjectFormat::Mcadx ? ".mcadx" : ".mcad");
+    const std::string downloadPath = "/sdcard/Download/" + file;
+    const std::string internalPath = "/data/data/com.mobilecad/files/" + file;
+    const bool ownFile = downloadPath == m_projectFile;
+    const bool replacesOther =
+        fileExists(downloadPath) || (fileExists(internalPath) && internalPath != m_projectFile);
+    if (!m_objects.empty() && !ownFile && replacesOther)
+    {
+        m_pendingSave = format;
+        m_replaceConfirmNeedOpen = true;
+        return;
+    }
+    saveProject(format, false);
+}
+
+bool CADApp::saveWorkspace(bool replaceConfirmed)
+{
+    return saveProject(ProjectFormat::Mcad, replaceConfirmed);
+}
+
+bool CADApp::saveMCADX(bool replaceConfirmed)
+{
+    return saveProject(ProjectFormat::Mcadx, replaceConfirmed);
+}
+
+bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
 {
     if (m_objects.empty())
     {
@@ -318,43 +352,69 @@ bool CADApp::saveWorkspace()
         return false;
     }
 
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcad";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcad";
+    const bool mcadx = format == ProjectFormat::Mcadx;
+    const std::string file = std::string(m_customFileName) + (mcadx ? ".mcadx" : ".mcad");
+    const std::string downloadPath = "/sdcard/Download/" + file;
+    const std::string internalPath = "/data/data/com.mobilecad/files/" + file;
 
-    auto write = [this](const std::string& path)
-    { return io::SceneSerializer::saveWorkspace(path, m_objects); };
-    bool ok = writeProjectFile(downloadPath, write);
-    if (ok)
+    auto write = [this, mcadx](const std::string& path)
+    {
+        return mcadx ? io::ArchFormat::saveMCADX(path, m_objects, m_customFileName,
+                                                 "MobileCAD User", m_camera)
+                     : io::SceneSerializer::saveWorkspace(path, m_objects);
+    };
+    auto saved = [this, mcadx](const std::string& path)
     {
         char buf[256];
-        snprintf(buf, sizeof(buf), "Saved %zu parts -> %s", m_objects.size(), downloadPath.c_str());
+        snprintf(buf, sizeof(buf), "Saved %zu %s -> %s", m_objects.size(),
+                 mcadx ? "BIM parts" : "parts", path.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
+        m_projectFile = path;
         m_dirty = false;
         return true;
-    }
+    };
+
+    if (writeProjectFile(downloadPath, write))
+        return saved(downloadPath);
 
     LOGI("Primary save to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
          internalPath.c_str());
 
-    ok = writeProjectFile(internalPath, write);
-    if (ok)
+    if (!replaceConfirmed && internalPath != m_projectFile && fileExists(internalPath))
     {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Saved %zu parts -> %s", m_objects.size(), internalPath.c_str());
-        m_projectStatus = buf;
-        LOGI("%s", buf);
-        m_dirty = false;
-        return true;
+        // An older internal copy with this name: ask before replacing it as well
+        m_projectStatus = "Not saved: cannot write to Download";
+        m_pendingSave = format;
+        m_replaceConfirmNeedOpen = true;
+        return false;
     }
+    if (writeProjectFile(internalPath, write))
+        return saved(internalPath);
 
-    m_projectStatus = "Save failed (check permissions)";
-    LOGE("Failed to save workspace to both %s and %s", downloadPath.c_str(), internalPath.c_str());
+    m_projectStatus =
+        mcadx ? "MCADX Save failed (check permissions)" : "Save failed (check permissions)";
+    LOGE("Failed to save project to both %s and %s", downloadPath.c_str(), internalPath.c_str());
     return false;
 }
 
+void CADApp::adoptProjectFile(const std::string& filepath)
+{
+    const std::string stem = std::filesystem::path(filepath).stem().string();
+    if (!stem.empty())
+        setCustomFileName(stem.c_str());
+    m_projectFile = filepath;
+}
+
 bool CADApp::loadWorkspaceFile(const std::string& filepath)
+{
+    if (!loadScene(filepath))
+        return false;
+    adoptProjectFile(filepath);
+    return true;
+}
+
+bool CADApp::loadScene(const std::string& filepath)
 {
     if (!m_vkContext)
         return false;
@@ -384,12 +444,6 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
         applyPresetZeroSurfaces(m_objects[i]);
     }
 
-    std::string stem = std::filesystem::path(filepath).stem().string();
-    if (!stem.empty())
-    {
-        setCustomFileName(stem.c_str());
-    }
-
     char buf[256];
     snprintf(buf, sizeof(buf), "Loaded %zu parts <- %s", m_objects.size(), filepath.c_str());
     m_projectStatus = buf;
@@ -412,55 +466,6 @@ bool CADApp::loadWorkspace()
     return loadWorkspaceFile(internalPath);
 }
 
-bool CADApp::saveMCADX()
-{
-    if (m_objects.empty())
-    {
-        m_projectStatus = "Save error: Scene is empty";
-        return false;
-    }
-
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcadx";
-    const std::string internalPath =
-        std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcadx";
-
-    auto write = [this](const std::string& path)
-    {
-        return io::ArchFormat::saveMCADX(path, m_objects, m_customFileName, "MobileCAD User",
-                                         m_camera);
-    };
-    bool ok = writeProjectFile(downloadPath, write);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Saved %zu BIM parts -> %s", m_objects.size(),
-                 downloadPath.c_str());
-        m_projectStatus = buf;
-        LOGI("%s", buf);
-        m_dirty = false;
-        return true;
-    }
-
-    LOGI("Primary save to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
-         internalPath.c_str());
-
-    ok = writeProjectFile(internalPath, write);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Saved %zu BIM parts -> %s", m_objects.size(),
-                 internalPath.c_str());
-        m_projectStatus = buf;
-        LOGI("%s", buf);
-        m_dirty = false;
-        return true;
-    }
-
-    m_projectStatus = "MCADX Save failed (check permissions)";
-    LOGE("Failed to save .mcadx to both %s and %s", downloadPath.c_str(), internalPath.c_str());
-    return false;
-}
-
 bool CADApp::loadMCADXFile(const std::string& filepath)
 {
     if (!m_vkContext)
@@ -473,24 +478,14 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
     }
 
     std::vector<SceneObject> loadedObjects;
-    std::string projName;
-    bool ok = io::ArchFormat::loadMCADX(filepath, loadedObjects, m_camera, &projName);
+    bool ok = io::ArchFormat::loadMCADX(filepath, loadedObjects, m_camera);
     if (!ok)
     {
         m_projectStatus = "Load failed: Invalid .mcadx container";
         return false;
     }
 
-    if (!projName.empty())
-    {
-        setCustomFileName(projName.c_str());
-    }
-    else
-    {
-        std::string stem = std::filesystem::path(filepath).stem().string();
-        if (!stem.empty())
-            setCustomFileName(stem.c_str());
-    }
+    adoptProjectFile(filepath);
 
     m_objects = std::move(loadedObjects);
     m_selectedIndex = m_objects.empty() ? -1 : 0;

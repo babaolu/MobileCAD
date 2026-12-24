@@ -270,6 +270,7 @@ SessionState CADApp::exportSession() const
     s.measurePtB = m_measurePtB;
 
     s.customFileName = m_customFileName;
+    s.projectFile = m_projectFile;
     s.showMenu = m_showMenu;
     s.fullWidth = m_fullWidth;
     s.showGrid = m_showGrid;
@@ -323,6 +324,7 @@ void CADApp::importSession(const SessionState& s)
     m_measurePtB = s.measurePtB;
 
     setCustomFileName(s.customFileName.c_str());
+    m_projectFile = s.projectFile;
     m_showMenu = s.showMenu;
     m_fullWidth = s.fullWidth;
     m_showGrid = s.showGrid;

@@ -161,19 +161,14 @@ static void handleCmd(android_app* app, int32_t cmd)
                 }
                 else if (!path.empty() && std::filesystem::exists(path))
                 {
-                    // loadWorkspaceFile() renames the project after the file; keep the
-                    // user's project name instead of "autosave"
-                    std::string projectName = g_cadApp->getCustomFileName();
-                    if (g_cadApp->loadWorkspaceFile(path))
+                    if (g_cadApp->loadScene(path))
                     {
-                        g_cadApp->setCustomFileName(projectName.c_str());
                         g_cadApp->markDirty();  // never saved by the user
                         LOGI("Session restored from autosave");
                     }
                     else
                     {
-                        LOGE("Autosave %s could not be loaded; using default scene",
-                             path.c_str());
+                        LOGE("Autosave %s could not be loaded; using default scene", path.c_str());
                     }
                 }
             }

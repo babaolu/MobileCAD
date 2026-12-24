@@ -155,6 +155,7 @@ void CADApp::renderImGui()
     renderKeyboardPopup();
     renderExitFlow();
     renderCsgBakeConfirm();
+    renderReplaceConfirm();
 }
 
 void CADApp::renderMenuHeader(float fullW, float compactW)
@@ -1222,7 +1223,7 @@ void CADApp::renderProjectSection()
 
         if (fillButton("Save Workspace (.mcad)"))
         {
-            saveWorkspace();
+            requestSave(ProjectFormat::Mcad);
         }
         if (fillButton("Load Workspace (.mcad)"))
         {
@@ -1230,7 +1231,7 @@ void CADApp::renderProjectSection()
         }
         if (fillButton("Save Extended CAD/BIM (.mcadx)"))
         {
-            saveMCADX();
+            requestSave(ProjectFormat::Mcadx);
         }
         if (fillButton("Load Extended (.mcadx)"))
         {

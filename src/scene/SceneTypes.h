@@ -352,6 +352,7 @@ struct SessionState
     utils::math::Vec3f measurePtB{0.0f, 0.0f, 0.0f};
 
     std::string customFileName;
+    std::string projectFile;  // last saved or loaded this session
     bool showMenu{true};
     bool fullWidth{true};
     bool showGrid{true};

@@ -519,7 +519,7 @@ void CADApp::exitStepBack()
 
 void CADApp::saveAndExit()
 {
-    if (saveWorkspace())
+    if (saveWorkspace(true))  // ConfirmOverwrite already asked
     {
         setExitStep(ExitStep::Saved);
     }
@@ -673,6 +673,57 @@ void CADApp::renderExitFlow()
         if (m_exitCallback)
             m_exitCallback(true);
     }
+}
+
+// Confirmation before a project save replaces a file this session neither saved nor loaded
+void CADApp::renderReplaceConfirm()
+{
+    if (m_pendingSave == ProjectFormat::None)
+        return;
+    const char* title = "Replace Project File?";
+    if (m_replaceConfirmNeedOpen)
+    {
+        ImGui::OpenPopup(title);
+        m_replaceConfirmNeedOpen = false;
+    }
+
+    const ImVec2 areaMin = uiAreaMin();
+    const ImVec2 areaMax = uiAreaMax();
+    ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
+                            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal(title, nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+    {
+        // Closed without a choice (BACK): same as Cancel
+        LOGI("save: replace cancelled");
+        m_pendingSave = ProjectFormat::None;
+        return;
+    }
+
+    keepCurrentWindowOnScreen();
+    const ImVec2 btn(
+        std::min(dp(240.0f), (areaMax.x - areaMin.x) - ImGui::GetStyle().WindowPadding.x * 2.0f),
+        touchTarget());
+    ImGui::PushTextWrapPos(btn.x);
+    ImGui::Text("%s%s already exists. Replace it?", m_customFileName,
+                m_pendingSave == ProjectFormat::Mcadx ? ".mcadx" : ".mcad");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+
+    const bool replace = ImGui::Button("Replace", btn);
+    const bool cancel = ImGui::Button("Cancel", btn);
+    if (replace || cancel)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+
+    if (!replace && !cancel)
+        return;
+    const ProjectFormat format = m_pendingSave;
+    m_pendingSave = ProjectFormat::None;
+    if (replace)
+        saveProject(format, true);
+    else
+        LOGI("save: replace cancelled");
 }
 
 // Confirmation before a CSG operation turns editable BIM parts into baked solids

@@ -56,11 +56,13 @@ class CADApp
     bool exportOBJ();
     bool exportSTEP();
     bool exportDXF();
-    bool saveWorkspace();
+    // Project saves replace only the session's own file unless replaceConfirmed; see requestSave()
+    bool saveWorkspace(bool replaceConfirmed = false);
     bool loadWorkspace();
-    bool saveMCADX();
+    bool saveMCADX(bool replaceConfirmed = false);
     bool loadMCADX();
-    bool loadWorkspaceFile(const std::string& filepath);
+    bool loadScene(const std::string& filepath);          // .mcad scene only (autosave restore)
+    bool loadWorkspaceFile(const std::string& filepath);  // user load: also names the project
     bool loadMCADXFile(const std::string& filepath);
     bool importMeshFile(const std::string& filepath);
     void refreshDiscoveredFiles();
@@ -270,6 +272,21 @@ class CADApp
     std::string m_importStatus;
     std::vector<std::string> m_discoveredMeshFiles;
     int m_selectedMeshFileIdx{0};
+
+    // Project file last saved or loaded in this session: saving to it again never asks
+    std::string m_projectFile;
+    enum class ProjectFormat
+    {
+        None,
+        Mcad,
+        Mcadx
+    };
+    void requestSave(ProjectFormat format);  // asks before replacing any other existing file
+    bool saveProject(ProjectFormat format, bool replaceConfirmed);
+    void adoptProjectFile(const std::string& filepath);  // after a user load
+    void renderReplaceConfirm();
+    ProjectFormat m_pendingSave{ProjectFormat::None};
+    bool m_replaceConfirmNeedOpen{false};
 
     // Lifecycle exit callback
     std::function<void(bool clearSession)> m_exitCallback;
