@@ -166,15 +166,17 @@ void CADApp::renderBuildingPage()
     }
 
     groupTitle("Wall chain");
-    wrapCheckbox("Tap the ground to draw walls", &m_archWallDrawMode);
-    if (m_archWallDrawMode)
+    modeButton(ToolMode::WallChain, "Draw walls by tapping", "Stop drawing walls");
+    if (m_mode == ToolMode::WallChain)
     {
         ImGui::Text("Points: %zu", m_wallChainPoints.size());
         ButtonRow chain({"Clear", "Close loop"});
         if (chain.button("Clear"))
             clearWallChain();
+        ImGui::BeginDisabled(m_wallChainPoints.size() < 3);
         if (chain.button("Close loop"))
             closeWallLoop();
+        ImGui::EndDisabled();
     }
 
     groupTitle("Blueprint");
@@ -191,9 +193,8 @@ static bool isStampTool(SketchTool tool)
 
 void CADApp::renderSketchPage()
 {
-    wrapCheckbox("Tap or draw on the ground", &m_sketchMode);
-    sameLineOrWrap(buttonWidth("Top view"));
-    if (ImGui::Button("Top view"))
+    modeButton(ToolMode::Sketch, "Start sketching", "Stop sketching");
+    if (fillButton("Top view"))
         m_camera.setViewTop();
 
     const char* toolNames[] = {"Polyline",       "Freehand",          "Smooth curve",
@@ -229,6 +230,8 @@ void CADApp::renderSketchPage()
         ImGui::TextDisabled("Extrude and Revolve need at least 3 points.");
 
     groupTitle("Extrude");
+    if (m_showSketchSection == SketchSection::Extrude)
+        ImGui::SetScrollHereY(0.0f);
     drawNumericControl("Extrude height", &m_extrudeHeight, 0.05f, 0.2f, 4.0f, "%.2f");
     drawNumericControl("Bevel width", &m_bevelWidth, 0.02f, 0.0f, 0.50f, "%.2f");
     drawIntControl("Bevel steps (1 = flat, 2-5 = round)", &m_bevelSegments, 1, 1, 5);
@@ -241,6 +244,9 @@ void CADApp::renderSketchPage()
     ImGui::EndDisabled();
 
     groupTitle("Revolve");
+    if (m_showSketchSection == SketchSection::Revolve)
+        ImGui::SetScrollHereY(0.0f);
+    m_showSketchSection = SketchSection::None;
     drawNumericControl("Revolve angle", &m_revolveAngle, 5.0f, 15.0f, 360.0f, "%.1f deg");
     drawNumericControl("Distance from axis", &m_revolveOffset, 0.05f, 0.05f, 5.0f, "%.2f");
     drawIntControl("Revolve steps", &m_revolveSegments, 2, 8, 72);

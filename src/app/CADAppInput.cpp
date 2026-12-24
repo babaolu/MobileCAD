@@ -75,7 +75,7 @@ void CADApp::onTouchDown(float x0, float y0)
     m_lastTouchY = y0;
     m_lastPinchDist = 0.0f;
 
-    if (m_sketchMode && m_sketchTool == SketchTool::Freehand && m_swapchain)
+    if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand && m_swapchain)
     {
         float screenW = static_cast<float>(getSwapchainExtentW());
         float screenH = static_cast<float>(getSwapchainExtentH());
@@ -148,26 +148,23 @@ void CADApp::onTouchUp(float x0, float y0)
 
 void CADApp::dispatchTap(const utils::math::Ray& ray, float x0, float y0)
 {
-    // Same order as before the split: the first active mode handles the tap
-    if (m_measureMode)
+    switch (m_mode)
     {
+    case ToolMode::Measure:
         tapMeasure(ray);
-    }
-    else if (m_archWallDrawMode)
-    {
+        break;
+    case ToolMode::WallChain:
         tapWallChain(ray);
-    }
-    else if (m_sketchMode)
-    {
+        break;
+    case ToolMode::Sketch:
         tapSketch(ray);
-    }
-    else if (m_pickSurfaceMode)
-    {
+        break;
+    case ToolMode::PickFace:
         tapPickSurface(ray);
-    }
-    else
-    {
+        break;
+    case ToolMode::Select:
         tapSelect(ray, x0, y0);
+        break;
     }
 }
 
@@ -193,7 +190,7 @@ void CADApp::onTouchMove(int32_t pointerCount, float x0, float y0, float x1, flo
         float drag = std::hypot(x0 - m_downX, y0 - m_downY);
         m_maxDragDist = std::max(m_maxDragDist, drag);
 
-        if (m_sketchMode && m_sketchTool == SketchTool::Freehand && m_swapchain)
+        if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand && m_swapchain)
         {
             float screenW = static_cast<float>(getSwapchainExtentW());
             float screenH = static_cast<float>(getSwapchainExtentH());

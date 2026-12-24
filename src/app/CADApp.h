@@ -81,8 +81,6 @@ class CADApp
     void openKeyboardPopup(std::function<void(bool applied)> onDone = nullptr);
 
     // Architectural BIM & Blueprint controls
-    bool isArchWallDrawMode() const { return m_archWallDrawMode; }
-    void setArchWallDrawMode(bool enabled) { m_archWallDrawMode = enabled; }
     void addWallChainPoint(const utils::math::Vec3f& pt);
     void clearWallChain() { m_wallChainPoints.clear(); }
     void closeWallLoop();
@@ -95,8 +93,6 @@ class CADApp
     void clearSketch();
     void extrudeSketchToPart();
     void revolveSketchToPart();
-    bool isSketchMode() const { return m_sketchMode; }
-    void setSketchMode(bool enabled) { m_sketchMode = enabled; }
 
     // History & Undo / Redo controls
     HistoryState captureCurrentState() const;
@@ -122,8 +118,9 @@ class CADApp
     bool handleBackPressed();
 
     // 3D Point-to-Point Caliper & Measurement controls
-    bool isMeasureMode() const { return m_measureMode; }
-    void setMeasureMode(bool enabled) { m_measureMode = enabled; }
+    ToolMode getMode() const { return m_mode; }
+    // Starts a mode (and closes the sheet) or, with ToolMode::Select, ends the current one
+    void setMode(ToolMode mode);
     void clearMeasurement()
     {
         m_measurePointCount = 0;
@@ -313,6 +310,16 @@ class CADApp
     std::function<void()> m_openFileCallback;
 
     // Shell state (ui/Shell.cpp)
+    ToolMode m_mode{ToolMode::Select};
+    float m_modeBarH{0.0f};  // height in px of the mode bar drawn in this frame, 0 without one
+    // Section of the sketch page to scroll to when it is shown next
+    enum class SketchSection
+    {
+        None,
+        Extrude,
+        Revolve
+    };
+    SketchSection m_showSketchSection{SketchSection::None};
     UiTab m_tab{UiTab::Parts};
     AddPage m_addPage{AddPage::Shapes};
     EditPage m_editPage{EditPage::Size};
@@ -351,7 +358,6 @@ class CADApp
     bool m_csgConfirmNeedOpen{false};
 
     // 2D Sketch & Extrude / Revolve state
-    bool m_sketchMode{false};
     bool m_snapToGrid{true};
     SketchTool m_sketchTool{SketchTool::Polyline};
     float m_sketchDimX{1.6f};
@@ -372,7 +378,6 @@ class CADApp
     std::vector<HistoryState> m_redoStack;
 
     // 3D Caliper & Measurement state
-    bool m_measureMode{false};
     bool m_measureSnapVertex{true};
     int m_measurePointCount{0};
     utils::math::Vec3f m_measurePtA{0.0f, 0.0f, 0.0f};
@@ -381,7 +386,6 @@ class CADApp
     void renderCaliperOverlay();
 
     // 3D Surface picking & Per-surface material
-    bool m_pickSurfaceMode{false};
     void applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const SurfaceMaterial& mat);
 
     // Sync per-frame
@@ -426,6 +430,11 @@ class CADApp
     void renderSheetHandle(const ShellLayout& l, ImVec2 size);
     void renderTabContent(float height);
     std::string sheetTitle() const;
+    void renderModeBar(const ShellLayout& l);
+    void renderModeActions();
+    void openSketchSection(SketchSection section);
+    // Button that starts a mode from its tab, or ends it
+    void modeButton(ToolMode mode, const char* start, const char* stop);
     void renderViewButtons(const ShellLayout& l);
     void renderToast(const ShellLayout& l);
     // Tab contents (Tab*.cpp), and the row of sub-tabs above them
@@ -556,7 +565,6 @@ class CADApp
     void renderKeyboardPopup();
 
     // Architectural BIM continuous wall chain & 2D blueprint overlay
-    bool m_archWallDrawMode{false};
     float m_archWallThickness{0.225f};
     float m_archWallHeight{3.0f};
     std::vector<utils::math::Vec3f> m_wallChainPoints;

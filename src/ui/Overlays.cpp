@@ -256,7 +256,7 @@ void CADApp::renderArchBlueprintOverlay()
         return;
 
     // Draw active wall chain points and lines in yellow
-    if (m_archWallDrawMode && m_wallChainPoints.size() > 0)
+    if (m_mode == ToolMode::WallChain && m_wallChainPoints.size() > 0)
     {
         for (size_t i = 0; i < m_wallChainPoints.size(); ++i)
         {

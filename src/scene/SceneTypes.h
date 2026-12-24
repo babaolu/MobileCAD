@@ -48,6 +48,16 @@ enum class SketchTool : int
     Triangle = 8
 };
 
+// What a tap on the 3D view does. One at a time: CADApp::setMode() is the only way to change it.
+enum class ToolMode : int
+{
+    Select,  // the normal state: a tap selects a part
+    Sketch,
+    WallChain,
+    Measure,
+    PickFace
+};
+
 // Tabs of the bottom bar, and how far the sheet above it is open
 enum class UiTab : int
 {
@@ -357,7 +367,7 @@ struct SessionState
     rendering::Camera camera;
 
     std::vector<utils::math::Vec3f> sketchPoints;
-    bool sketchMode{false};
+    ToolMode mode{ToolMode::Select};
     SketchTool sketchTool{SketchTool::Polyline};
     float sketchDimX{1.6f};
     float sketchDimZ{1.2f};
@@ -371,12 +381,10 @@ struct SessionState
     bool snapToGrid{true};
 
     std::vector<utils::math::Vec3f> wallChainPoints;
-    bool archWallDrawMode{false};
     float archWallThickness{0.225f};
     float archWallHeight{3.0f};
     bool archBlueprintMode{false};
 
-    bool measureMode{false};
     bool measureSnapVertex{true};
     int measurePointCount{0};
     utils::math::Vec3f measurePtA{0.0f, 0.0f, 0.0f};

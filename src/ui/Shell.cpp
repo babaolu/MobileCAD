@@ -90,8 +90,8 @@ void CADApp::renderImGui()
 {
     if (m_backPressed)
     {
-        // BACK closes the top popup, steps back in the exit flow, closes Help, then the sheet, and
-        // finally asks to exit
+        // BACK closes the top popup, steps back in the exit flow, closes Help, ends the mode,
+        // closes the sheet, and finally asks to exit
         m_backPressed = false;
         ImGuiContext& g = *GImGui;
         if (ImGui::IsPopupOpen("Numeric Keypad"))
@@ -104,6 +104,8 @@ void CADApp::renderImGui()
             ImGui::ClosePopupToLevel(g.OpenPopupStack.Size - 1, true);
         else if (m_showHelpWindow)
             m_showHelpWindow = false;
+        else if (m_mode != ToolMode::Select)
+            setMode(ToolMode::Select);
         else if (m_sheet != SheetState::Closed)
             m_sheet = SheetState::Closed;
         else
@@ -119,6 +121,7 @@ void CADApp::renderImGui()
     renderBottomBar(l);
     renderTopBar(l);
     renderSheet(l);
+    renderModeBar(l);
     renderViewButtons(l);
     renderToast(l);
     if (m_showHelpWindow)
@@ -405,7 +408,7 @@ void CADApp::renderViewButtons(const ShellLayout& l)
     compassRect(&c, &r);
     const ImVec2 btn(dp(56.0f), touchTarget());
     const float gap = dp(6.0f);
-    const float bottom = l.bottomBarTop - m_sheetH;
+    const float bottom = l.bottomBarTop - m_sheetH - m_modeBarH;
     if (c.y + r + gap > bottom)
         return;  // the sheet covers this area
     renderCompassGizmo();

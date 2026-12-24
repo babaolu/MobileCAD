@@ -244,7 +244,7 @@ SessionState CADApp::exportSession() const
     s.camera = m_camera;
 
     s.sketchPoints = m_sketchPoints;
-    s.sketchMode = m_sketchMode;
+    s.mode = m_mode;
     s.sketchTool = m_sketchTool;
     s.sketchDimX = m_sketchDimX;
     s.sketchDimZ = m_sketchDimZ;
@@ -258,12 +258,10 @@ SessionState CADApp::exportSession() const
     s.snapToGrid = m_snapToGrid;
 
     s.wallChainPoints = m_wallChainPoints;
-    s.archWallDrawMode = m_archWallDrawMode;
     s.archWallThickness = m_archWallThickness;
     s.archWallHeight = m_archWallHeight;
     s.archBlueprintMode = m_archBlueprintMode;
 
-    s.measureMode = m_measureMode;
     s.measureSnapVertex = m_measureSnapVertex;
     s.measurePointCount = m_measurePointCount;
     s.measurePtA = m_measurePtA;
@@ -300,7 +298,7 @@ void CADApp::importSession(const SessionState& s)
     m_camera = s.camera;
 
     m_sketchPoints = s.sketchPoints;
-    m_sketchMode = s.sketchMode;
+    m_mode = s.mode;
     m_sketchTool = s.sketchTool;
     m_sketchDimX = s.sketchDimX;
     m_sketchDimZ = s.sketchDimZ;
@@ -314,12 +312,10 @@ void CADApp::importSession(const SessionState& s)
     m_snapToGrid = s.snapToGrid;
 
     m_wallChainPoints = s.wallChainPoints;
-    m_archWallDrawMode = s.archWallDrawMode;
     m_archWallThickness = s.archWallThickness;
     m_archWallHeight = s.archWallHeight;
     m_archBlueprintMode = s.archBlueprintMode;
 
-    m_measureMode = s.measureMode;
     m_measureSnapVertex = s.measureSnapVertex;
     m_measurePointCount = s.measurePointCount;
     m_measurePtA = s.measurePtA;

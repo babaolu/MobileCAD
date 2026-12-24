@@ -51,7 +51,7 @@ void CADApp::renderViewTab()
 
 void CADApp::renderMeasureControls()
 {
-    wrapCheckbox("Tap two points to measure", &m_measureMode);
+    modeButton(ToolMode::Measure, "Measure between two points", "Stop measuring");
     wrapCheckbox("Snap to corners", &m_measureSnapVertex);
     if (fillButton("Clear measurement"))
         clearMeasurement();

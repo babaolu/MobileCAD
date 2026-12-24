@@ -638,7 +638,7 @@ void CADApp::extrudeSketchToPart()
 
     m_sketchPoints.clear();
     m_sketchLineMesh.reset();
-    m_sketchMode = false;
+    setMode(ToolMode::Select);
 
     LOGI("Extruded sketch profile to 3D Part: %s (height=%.2f, bevelWidth=%.2f, bevelSteps=%d)",
          m_objects[m_selectedIndex].name.c_str(), m_extrudeHeight, m_bevelWidth, m_bevelSegments);
@@ -678,7 +678,7 @@ void CADApp::revolveSketchToPart()
 
     m_sketchPoints.clear();
     m_sketchLineMesh.reset();
-    m_sketchMode = false;
+    setMode(ToolMode::Select);
 
     LOGI("Revolved sketch profile to 3D Part: %s (angle=%.1f deg, segs=%d, offset=%.2f)",
          m_objects[m_selectedIndex].name.c_str(), m_revolveAngle, m_revolveSegments,

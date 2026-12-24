@@ -119,6 +119,7 @@ set(SOURCES
     ../src/ui/TabView.cpp
     ../src/ui/TabFile.cpp
     ../src/ui/Shell.cpp
+    ../src/ui/ModeBar.cpp
     ../src/ui/PanelBim.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp

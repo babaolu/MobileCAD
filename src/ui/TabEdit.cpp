@@ -219,7 +219,7 @@ void CADApp::renderMaterialPage(size_t selIdx)
         obj.selectedSurfaceId = currentTargetIdx - 1;
     }
 
-    wrapCheckbox("Tap a face to choose it", &m_pickSurfaceMode);
+    modeButton(ToolMode::PickFace, "Choose a face by tapping it", "Stop choosing faces");
 
     static const char* kMaterialPresets[] = {"Default (one colour per face)",
                                              "Brushed aluminium",
