@@ -384,7 +384,6 @@ bool CADApp::drawFrame()
 
     VkFence fence = m_vkContext->getFence(frame);
     vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
-    vkResetFences(device, 1, &fence);
 
     VkSemaphore waitSem = m_vkContext->getWaitSemaphore(frame);
     VkSemaphore signalSem = m_vkContext->getSignalSemaphore(frame);
@@ -394,17 +393,19 @@ bool CADApp::drawFrame()
     auto result = vkAcquireNextImageKHR(device, m_swapchain->getSwapchain(), UINT64_MAX, waitSem,
                                         VK_NULL_HANDLE, &imageIndex);
 
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+    if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         LOGI("swapchain out of date on acquire, recreating");
+        vkDeviceWaitIdle(device);
         cleanupSwapchain();
         m_swapchain.reset();
         initSwapchain();
         initFramebuffers();
         return true;  // swapchain recreated; caller will continue on next frame
     }
-    else if (result != VK_SUCCESS)
+    else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
     {
+        // SUBOPTIMAL: the image is acquired, so draw it; the present below recreates the swapchain
         LOGE("vkAcquireNextImageKHR failed: %d", result);
         m_deviceLost = true;
         return false;
@@ -450,6 +451,8 @@ bool CADApp::drawFrame()
 
     try
     {
+        // Only now: a fence reset without a submit would block this slot's next wait forever
+        vkResetFences(device, 1, &fence);
         VkResult submitResult =
             vkQueueSubmit(m_vkContext->getGraphicsQueue(), 1, &submitInfo, fence);
         if (submitResult == VK_ERROR_DEVICE_LOST)
@@ -478,6 +481,7 @@ bool CADApp::drawFrame()
         if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
         {
             LOGI("swapchain out of date on present, recreating (image=%u)", imageIndex);
+            vkDeviceWaitIdle(device);
             cleanupSwapchain();
             m_swapchain.reset();
             initSwapchain();
