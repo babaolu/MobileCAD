@@ -13,35 +13,25 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 ## Now
 
-_Last updated: 2026-12-24 18:05 (Africa/Lagos)._
+_Last updated: 2026-12-24 20:35 (Africa/Lagos)._
 
-**Task F (safety fixes) is finished.** Nine commits, `ac3f6d4` to `0dee4d6`; that code is on the phone.
-All device checks passed. The Vulkan validation layer wasn't available on the phone or laptop, so the
-stress test ran without it. Evidence: `~/MobileCAD-shots/F/` on the laptop.
+**Task H (speed, resize, safe loading, file picker) is finished,** commits `57378ba` to `bc937e0`; that code
+is on the phone. All device checks passed. The Vulkan validation layer isn't available on the phone or
+laptop. Evidence: `~/MobileCAD-shots/H/` on the laptop.
 
-- Termux still needs `git pull --ff-only origin main`.
-- Task H is in progress (see below).
+- Termux still needs `git pull --ff-only origin main`. `build_apk.sh` and `release.yml` now also compile
+  `java/com/mobilecad/MainActivity.java`; neither has been run since that change.
+- The launcher component is now `com.mobilecad/.MainActivity`.
 
-**Waiting on the owner:** `my_cad_project.mcad` is back in the phone's Download folder (sha256
-`37e9d653...`), but **the app can't open it**, most likely because Android only lets it read Download files
-it created itself and this one was copied in over adb. The backup is still at
-`~/MobileCAD-shots/E/g/backup_my_cad_project.mcad`. A copy in the app's own `files/` folder should load,
-because "Load Workspace" falls back to it (not tried). Ask first.
+**Waiting on the owner:** a test run on 24 Dec at 20:17 wrote two one-part files by mistake:
+`/sdcard/Download/my_cad_project.mcadx` and the app's internal `files/my_cad_project.mcad`. Ask before
+deleting them. Until the internal one is gone, "Load Workspace" under the default name opens it, not the
+owner's project. The real `/sdcard/Download/my_cad_project.mcad` (sha256 `37e9d653...`, 6 parts) is
+untouched and opens through "Open file...".
 
 ---
 
 ## Next tasks, in order
-
-### H. Speed, resize, safe loading and a file picker (in progress)
-The owner asked for this on 24 Dec. One commit per item, in this order.
-1. **Speed:** build our code and Manifold with `-O2` in the Debug build. Target: a Door Wall step under
-   10 ms (34 ms before). `build_laptop.sh` runs 2 compile jobs by default (`MOBILECAD_JOBS`).
-2. **Resize:** `drawFrame()` recreates the swapchain when the surface size differs from it.
-3. **Loading:** every user load asks before dropping unsaved work, clears undo/redo, tries the newer of
-   the Download and internal copies first, and says when a file can't be read.
-4. **Small fixes:** "Default (Multi-Face)" restores the face colours at once; CSG Op undo works.
-5. **"Open file..."** opens Android's document picker through `com.mobilecad.MainActivity`, so files the
-   app didn't create can be loaded. No storage permission.
 
 ### D2. More intuitive UI
 Toolbar for common actions; an inspector showing only the selected part's settings; a consistent theme;
@@ -67,6 +57,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 | D1. Code split | `CADApp.cpp` went from 7,161 to ~440 lines; layout is in `AGENTS.md` |
 | E. BIM editing | Per-type inspector, opening offsets, limits in `scene/BimRules`, confirm before baking |
 | F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
+| H. Speed and loading | Debug at `-O2` (Door Wall step 34 ms to 8 ms), swapchain follows the surface, loads ask first and clear undo, "Open file..." picker |
 
 ---
 
@@ -77,6 +68,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
   put limits in panels.
 - **Stair comfort range is a soft warning,** not enforced. Building codes vary by country.
 - **BIM parts have no CSG or primitive switch;** those silently broke their dimensions.
+- **Picked files are temporary copies.** They are never remembered as the project file, so Save asks first.
 - **File formats:** bump the version, append new fields, and keep every older version loading.
 - **UI lengths** go through `dp()` or text size, never raw pixels. Touch targets are at least 44 dp.
 - **Numpad and control callbacks** resolve their target when applied. Never store pointers to locals or
@@ -85,10 +77,11 @@ owner: clear the GitHub Actions billing lock and create the secret.
 ## Traps
 
 - **Protect the owner's files.** Never save tests as `my_cad_project`. Set the file name to `e_test`
-  first and delete `e_test.*` afterwards.
+  first, read it on screen before every save, and delete `e_test.*` afterwards.
+- **Device tests need the phone to themselves.** Test input once went into another app's chat. Check that
+  MobileCAD or its picker is in front before every tap or typed text, and clear text fields before typing.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
-- Build with `ninja -j2 -C build` before `build_laptop.sh`: 8 parallel compilers ran the 7 GB laptop out of
-  memory.
+- `build_laptop.sh` runs 2 compile jobs (`MOBILECAD_JOBS`): 8 ran the 7 GB laptop out of memory.
 - `wm size` tests shrink the saved menu window. Back up `files/imgui.ini` and restore it afterwards.
 - Never uninstall the app and never generate a new debug key: either one can cost the app's saved data.
 - Don't edit `external/`; it is fetched and pinned.
