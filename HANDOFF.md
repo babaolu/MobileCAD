@@ -20,7 +20,7 @@ All device checks passed. The Vulkan validation layer wasn't available on the ph
 stress test ran without it. Evidence: `~/MobileCAD-shots/F/` on the laptop.
 
 - Termux still needs `git pull --ff-only origin main`.
-- Next: the owner picks from "Found during task F", or D2.
+- Task H is in progress (see below).
 
 **Waiting on the owner:** `my_cad_project.mcad` is back in the phone's Download folder (sha256
 `37e9d653...`), but **the app can't open it**, most likely because Android only lets it read Download files
@@ -32,19 +32,16 @@ because "Load Workspace" falls back to it (not tried). Ask first.
 
 ## Next tasks, in order
 
-### Found during task F (not fixed, owner decides)
-1. **Editing still stutters.** Removing the GPU wait didn't help: a Door Wall step takes about 34 ms on
-   average and 53 ms at worst, before and after. 33.6 ms of it is CPU geometry building (Manifold), in an
-   unoptimised Debug build. Try optimising the geometry code and Manifold in that build first.
-2. **Wrong size after a resize.** `onWindowResized()` can read the surface size before Android updates it,
-   so the picture stays stretched until the next resize. Over all counted `wm size` runs it
-   hit 24 of 194 resizes on `0bd8270` and 46 of 194 on `0dee4d6`. It was there before task F and varies a
-   lot between launches (0 to 10 of 21), but task F may have made it more frequent.
-3. **"Default (Multi-Face)" doesn't restore the face colours** on a part that had another preset. The old
-   colour stays until a rebuild or reload, so a duplicate, which is rebuilt, looks different.
-4. **CSG Op undo:** the combo saves the undo state after changing the value, so undo keeps the new value.
-5. **Load after a fallback save** still tries the older Download file first.
-6. **Files the app didn't create** in Download can't be opened (see "Now").
+### H. Speed, resize, safe loading and a file picker (in progress)
+The owner asked for this on 24 Dec. One commit per item, in this order.
+1. **Speed:** build our code and Manifold with `-O2` in the Debug build. Target: a Door Wall step under
+   10 ms (34 ms before). `build_laptop.sh` runs 2 compile jobs by default (`MOBILECAD_JOBS`).
+2. **Resize:** `drawFrame()` recreates the swapchain when the surface size differs from it.
+3. **Loading:** every user load asks before dropping unsaved work, clears undo/redo, tries the newer of
+   the Download and internal copies first, and says when a file can't be read.
+4. **Small fixes:** "Default (Multi-Face)" restores the face colours at once; CSG Op undo works.
+5. **"Open file..."** opens Android's document picker through `com.mobilecad.MainActivity`, so files the
+   app didn't create can be loaded. No storage permission.
 
 ### D2. More intuitive UI
 Toolbar for common actions; an inspector showing only the selected part's settings; a consistent theme;
