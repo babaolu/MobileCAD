@@ -235,23 +235,14 @@ bool clampBimParams(PrimitiveType type, PrimitiveParams& p, std::vector<std::str
         notes->push_back(buf);
     };
 
-    // Window sill special case: before the generic pass, leave room for the minimum height so
-    // a shrinking wall lowers the window height rather than pushing the sill to zero
-    if (type == PrimitiveType::ArchWindow)
-    {
-        float maxSill = std::max(0.0f, p.wallHeight - kBimLintel - kWindowMinHeight);
-        if (p.windowSillHeight > maxSill)
-        {
-            note("sill height", p.windowSillHeight, maxSill, "m", "%.2f");
-            p.windowSillHeight = maxSill;
-            changed = true;
-        }
-    }
-
     for (const FieldInfo& f : fieldsFor(type))
     {
         float* v = fieldPtr(p, f.field);
         BimRange r = bimLimits(type, p, f.field);
+        // The sill only has to leave room for the smallest window: when the wall gets lower it
+        // keeps its place and the window height, clamped next, gives way
+        if (f.field == BimField::WindowSill)
+            r = range(0.0f, p.wallHeight - kBimLintel - kWindowMinHeight);
         float c = std::clamp(*v, r.min, r.max);
         if (!std::isfinite(*v))
             c = r.min;
