@@ -183,6 +183,14 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 
 > `AGENTS.md` covers the how-to-build facts agents actually miss. Architecture details, testing status, and deeper build diagnostics live in the linked files.
 
+## Phone tests
+
+- Anything that puts MobileCAD or another app on screen runs through `scripts/on_phone.sh`. Put a whole test (launch, taps, screenshots, logcat) in one command or temporary script, not one `adb` call at a time.
+- A test that needs a popup to stay open must fit in one batch, because each batch ends back in Termux. The scene survives the switch.
+- Before a group of taps, check that MobileCAD is the focused app. If it isn't, stop the batch with an error, because the taps would land in another app.
+- Never ask the owner anything, wait for approval, or report while MobileCAD is on screen.
+- A batch that timed out or stopped with an error is not a pass. Say so in the report.
+
 ## Automated On-Device Debugging, UI Interaction & Visual Verification Playbook
 
 ### 1. Wireless ADB Connection & Lifecycle Management

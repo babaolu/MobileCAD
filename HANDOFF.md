@@ -90,6 +90,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 
 ## Testing on the phone
 
+- Run anything that puts an app on screen through `scripts/on_phone.sh` so Termux always comes back to the front (see "Phone tests" in `AGENTS.md`).
 - Galaxy S23 Ultra over USB: `adb devices`, then `adb -s <serial>`. In Termux it uses wireless debugging.
 - Laptop: `bash scripts/build_laptop.sh --install`. Termux: `bash scripts/build_apk.sh`.
 - Fake a system cancel: `adb shell input motionevent DOWN|MOVE|CANCEL x y`. Pinch can't be injected.

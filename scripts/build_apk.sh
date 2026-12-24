@@ -137,5 +137,6 @@ if command -v adb &>/dev/null && adb devices | grep -E "device$" >/dev/null 2>&1
     echo "--- Connected device found (${DEVICE}): Installing APK ---"
     adb -s "${DEVICE}" install -r mobilecad-aligned.apk
     echo "--- Launching com.mobilecad ---"
-    adb -s "${DEVICE}" shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+    ANDROID_SERIAL="${DEVICE}" bash "${SCRIPT_DIR}/on_phone.sh" "launch check" \
+        bash -c 'adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity" && sleep 5'
 fi
