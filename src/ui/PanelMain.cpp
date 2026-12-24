@@ -653,6 +653,8 @@ void CADApp::renderSelectedPartSection()
         }
         else if (sectionHeader("Parameters & CSG"))
         {
+            // Steppers and the numpad rebuild through onGeomChanged; `changed` is only for the
+            // controls without a callback (CSG combo, primitive radios)
             bool changed = false;
             auto onGeomChanged = [this, selIdx]() { rebuildObjectGeometry(selIdx); };
 
@@ -679,30 +681,29 @@ void CADApp::renderSelectedPartSection()
                     {
                         ImGui::Text("Extruded Solid Part (%zu sketch points)",
                                     obj.sketchPoints.size());
-                        changed |= drawNumericControl("Extrude Height",
-                                                      paramTarget(selIdx, &PrimitiveParams::height),
-                                                      0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
-                        changed |= drawNumericControl(
-                            "Bevel Width", paramTarget(selIdx, &PrimitiveParams::bevelWidth), 0.02f,
-                            0.0f, 0.50f, "%.2f", onGeomChanged);
-                        changed |=
-                            drawIntControl("Bevel Steps (1=Chamf, 2-5=Round)",
-                                           paramTarget(selIdx, &PrimitiveParams::bevelSegments), 1,
-                                           1, 5, onGeomChanged);
+                        drawNumericControl("Extrude Height",
+                                           paramTarget(selIdx, &PrimitiveParams::height), 0.05f,
+                                           0.2f, 4.0f, "%.2f", onGeomChanged);
+                        drawNumericControl("Bevel Width",
+                                           paramTarget(selIdx, &PrimitiveParams::bevelWidth), 0.02f,
+                                           0.0f, 0.50f, "%.2f", onGeomChanged);
+                        drawIntControl("Bevel Steps (1=Chamf, 2-5=Round)",
+                                       paramTarget(selIdx, &PrimitiveParams::bevelSegments), 1, 1,
+                                       5, onGeomChanged);
                     }
                     else if (obj.primitiveType == PrimitiveType::Revolve)
                     {
                         ImGui::Text("Revolved Lathe Part (%zu sketch points)",
                                     obj.sketchPoints.size());
-                        changed |= drawNumericControl(
-                            "Revolve Angle", paramTarget(selIdx, &PrimitiveParams::revolveAngle),
-                            5.0f, 15.0f, 360.0f, "%.1f deg", onGeomChanged);
-                        changed |= drawNumericControl(
-                            "Radial Offset", paramTarget(selIdx, &PrimitiveParams::revolveOffset),
-                            0.05f, 0.05f, 5.0f, "%.2f", onGeomChanged);
-                        changed |= drawIntControl(
-                            "Revolve Steps", paramTarget(selIdx, &PrimitiveParams::revolveSegments),
-                            2, 8, 72, onGeomChanged);
+                        drawNumericControl("Revolve Angle",
+                                           paramTarget(selIdx, &PrimitiveParams::revolveAngle),
+                                           5.0f, 15.0f, 360.0f, "%.1f deg", onGeomChanged);
+                        drawNumericControl("Radial Offset",
+                                           paramTarget(selIdx, &PrimitiveParams::revolveOffset),
+                                           0.05f, 0.05f, 5.0f, "%.2f", onGeomChanged);
+                        drawIntControl("Revolve Steps",
+                                       paramTarget(selIdx, &PrimitiveParams::revolveSegments), 2, 8,
+                                       72, onGeomChanged);
                     }
                     else
                     {
@@ -735,35 +736,30 @@ void CADApp::renderSelectedPartSection()
                 // Parametric Steppers with direct numpad
                 if (obj.primitiveType == PrimitiveType::Box || obj.params.csgMode > 0)
                 {
-                    changed |=
-                        drawNumericControl("Width", paramTarget(selIdx, &PrimitiveParams::width),
-                                           0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
-                    changed |=
-                        drawNumericControl("Height", paramTarget(selIdx, &PrimitiveParams::height),
-                                           0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
-                    changed |=
-                        drawNumericControl("Depth", paramTarget(selIdx, &PrimitiveParams::depth),
-                                           0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
+                    drawNumericControl("Width", paramTarget(selIdx, &PrimitiveParams::width), 0.05f,
+                                       0.2f, 4.0f, "%.2f", onGeomChanged);
+                    drawNumericControl("Height", paramTarget(selIdx, &PrimitiveParams::height),
+                                       0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
+                    drawNumericControl("Depth", paramTarget(selIdx, &PrimitiveParams::depth), 0.05f,
+                                       0.2f, 4.0f, "%.2f", onGeomChanged);
                 }
                 if (obj.primitiveType == PrimitiveType::Cylinder ||
                     obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
                 {
-                    changed |=
-                        drawNumericControl("Radius", paramTarget(selIdx, &PrimitiveParams::radius),
-                                           0.05f, 0.1f, 2.0f, "%.2f", onGeomChanged);
+                    drawNumericControl("Radius", paramTarget(selIdx, &PrimitiveParams::radius),
+                                       0.05f, 0.1f, 2.0f, "%.2f", onGeomChanged);
                 }
                 if (obj.params.csgMode == 1 || obj.params.csgMode == 4)
                 {
-                    changed |= drawNumericControl("Hole Radius",
-                                                  paramTarget(selIdx, &PrimitiveParams::holeRadius),
-                                                  0.02f, 0.05f, 1.8f, "%.2f", onGeomChanged);
+                    drawNumericControl("Hole Radius",
+                                       paramTarget(selIdx, &PrimitiveParams::holeRadius), 0.02f,
+                                       0.05f, 1.8f, "%.2f", onGeomChanged);
                 }
                 if (obj.primitiveType == PrimitiveType::Cylinder ||
                     obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
                 {
-                    changed |=
-                        drawIntControl("Segments", paramTarget(selIdx, &PrimitiveParams::segments),
-                                       2, 8, 64, onGeomChanged);
+                    drawIntControl("Segments", paramTarget(selIdx, &PrimitiveParams::segments), 2,
+                                   8, 64, onGeomChanged);
                 }
             }
 
@@ -930,20 +926,13 @@ void CADApp::renderSelectedPartSection()
                 };
             };
 
-            if (drawNumericControl(
-                    "Metallic", materialTarget(&SurfaceMaterial::metallic, &SceneObject::metallic),
-                    0.05f, 0.0f, 1.0f, "%.2f", onMatChanged))
-            {
-                onMatChanged();
-            }
+            drawNumericControl("Metallic",
+                               materialTarget(&SurfaceMaterial::metallic, &SceneObject::metallic),
+                               0.05f, 0.0f, 1.0f, "%.2f", onMatChanged);
 
-            if (drawNumericControl(
-                    "Roughness",
-                    materialTarget(&SurfaceMaterial::roughness, &SceneObject::roughness), 0.05f,
-                    0.04f, 1.0f, "%.2f", onMatChanged))
-            {
-                onMatChanged();
-            }
+            drawNumericControl("Roughness",
+                               materialTarget(&SurfaceMaterial::roughness, &SceneObject::roughness),
+                               0.05f, 0.04f, 1.0f, "%.2f", onMatChanged);
         }
     }
 }
