@@ -60,6 +60,25 @@ CADApp::Vec3Target CADApp::objectTarget(size_t objIndex, utils::math::Vec3f Scen
     { return objIndex < m_objects.size() ? &(m_objects[objIndex].*field) : nullptr; };
 }
 
+// One [-] or [+] button: a tap steps when the finger lifts, a still hold repeats. Nothing happens
+// on touch-down, so a swipe that starts here only scrolls (applyTouchDragScroll releases the
+// button). The undo state is saved once per press, before its first step.
+bool CADApp::stepButton(const char* id, float width)
+{
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+    const bool step =
+        ImGui::ButtonEx(id, ImVec2(width, 0.0f), ImGuiButtonFlags_PressedOnClickRelease);
+    ImGui::PopItemFlag();
+    if (ImGui::IsItemActivated())
+        m_stepUndoPending = true;
+    if (step && m_stepUndoPending)
+    {
+        pushUndoState();
+        m_stepUndoPending = false;
+    }
+    return step;
+}
+
 // [label]  [-][value][+], right-aligned; moves to its own line when label + control don't fit.
 // widestText is the longest string the value can show (sizes the value box).
 CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valueText,
@@ -90,16 +109,10 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     }
 
     // [-] hold-repeat stepper
-    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    if (ImGui::Button("-##dec", ImVec2(btnW, 0.0f)))
+    if (stepButton("-##dec", btnW))
     {
         action = StepperAction::Decrement;
     }
-    if (ImGui::IsItemActivated())
-    {
-        pushUndoState();
-    }
-    ImGui::PopItemFlag();
 
     ImGui::SameLine();
 
@@ -116,16 +129,10 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     ImGui::SameLine();
 
     // [+] hold-repeat stepper
-    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    if (ImGui::Button("+##inc", ImVec2(btnW, 0.0f)))
+    if (stepButton("+##inc", btnW))
     {
         action = StepperAction::Increment;
     }
-    if (ImGui::IsItemActivated())
-    {
-        pushUndoState();
-    }
-    ImGui::PopItemFlag();
 
     ImGui::PopID();
     return action;
@@ -310,19 +317,13 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImGui::SameLine(0.0f, gap);
 
         // [-] button
-        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-        if (ImGui::Button("-##dec", ImVec2(btnW, 0.0f)))
+        if (stepButton("-##dec", btnW))
         {
             axisVal -= step;
             if (axisVal < minVal)
                 axisVal = minVal;
             changed = true;
         }
-        if (ImGui::IsItemActivated())
-        {
-            pushUndoState();
-        }
-        ImGui::PopItemFlag();
 
         ImGui::SameLine(0.0f, gap);
 
@@ -352,19 +353,13 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImGui::SameLine(0.0f, gap);
 
         // [+] button
-        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-        if (ImGui::Button("+##inc", ImVec2(btnW, 0.0f)))
+        if (stepButton("+##inc", btnW))
         {
             axisVal += step;
             if (axisVal > maxVal)
                 axisVal = maxVal;
             changed = true;
         }
-        if (ImGui::IsItemActivated())
-        {
-            pushUndoState();
-        }
-        ImGui::PopItemFlag();
 
         ImGui::PopID();
     };

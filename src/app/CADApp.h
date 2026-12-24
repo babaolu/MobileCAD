@@ -395,6 +395,7 @@ class CADApp
         Increment,
         OpenKeypad
     };
+    bool stepButton(const char* id, float width);
     StepperAction drawStepperRow(const char* label, const char* valueText, const char* widestText);
     bool drawNumericControl(const char* label, float* value, float step, float minVal, float maxVal,
                             const char* format = "%.2f", std::function<void()> onChanged = nullptr);
@@ -444,6 +445,7 @@ class CADApp
         float defaultVal{0.0f};
         std::function<void(float)> apply;  // must not capture stack or m_objects addresses
     };
+    bool m_stepUndoPending{false};  // stepper pressed, no step taken yet
     NumpadState m_numpad;
     bool m_numpadNeedOpen{false};
     ExitStep m_exitStep{ExitStep::None};
