@@ -42,13 +42,7 @@ public class MainActivity extends NativeActivity
     /** Called from native code on the render thread. */
     public void openFilePicker()
     {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run()
-            {
-                showPicker();
-            }
-        });
+        runOnUiThread(new ShowPicker(this));
     }
 
     private void showPicker()
@@ -90,13 +84,7 @@ public class MainActivity extends NativeActivity
         }
         // The activity may be destroyed while the copy runs, so the thread doesn't hold on to it
         final Context context = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run()
-            {
-                copyAndReport(context, uri);
-            }
-        }, "file-import").start();
+        new Thread(new CopyFile(context, uri), "file-import").start();
     }
 
     private static void copyAndReport(Context context, Uri uri)
@@ -179,5 +167,41 @@ public class MainActivity extends NativeActivity
             s = s.substring(0, MAX_NAME_LENGTH - ext.length()) + ext;
         }
         return s.isEmpty() ? "file" : s;
+    }
+
+    // Named static classes, not anonymous ones: javac 21 gives anonymous classes unnamed constructor
+    // parameters, which crash the d8 in build-tools 34 (the version Termux uses)
+    private static final class ShowPicker implements Runnable
+    {
+        private final MainActivity activity;
+
+        ShowPicker(MainActivity activity)
+        {
+            this.activity = activity;
+        }
+
+        @Override
+        public void run()
+        {
+            activity.showPicker();
+        }
+    }
+
+    private static final class CopyFile implements Runnable
+    {
+        private final Context context;
+        private final Uri uri;
+
+        CopyFile(Context context, Uri uri)
+        {
+            this.context = context;
+            this.uri = uri;
+        }
+
+        @Override
+        public void run()
+        {
+            copyAndReport(context, uri);
+        }
     }
 }

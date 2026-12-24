@@ -13,21 +13,14 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 ## Now
 
-_Last updated: 2026-12-24 20:35 (Africa/Lagos)._
+_Last updated: 2026-12-24 21:12 (Africa/Lagos)._
 
 **Task H (speed, resize, safe loading, file picker) is finished,** commits `57378ba` to `bc937e0`; that code
 is on the phone. All device checks passed. The Vulkan validation layer isn't available on the phone or
 laptop. Evidence: `~/MobileCAD-shots/H/` on the laptop.
 
-- Termux still needs `git pull --ff-only origin main`. `build_apk.sh` and `release.yml` now also compile
-  `java/com/mobilecad/MainActivity.java`; neither has been run since that change.
+- `scripts/build_apk.sh` works in Termux (including `java/com/mobilecad/MainActivity.java` and in-place install). `release.yml` has not been run yet.
 - The launcher component is now `com.mobilecad/.MainActivity`.
-
-**Waiting on the owner:** a test run on 24 Dec at 20:17 wrote two one-part files by mistake:
-`/sdcard/Download/my_cad_project.mcadx` and the app's internal `files/my_cad_project.mcad`. Ask before
-deleting them. Until the internal one is gone, "Load Workspace" under the default name opens it, not the
-owner's project. The real `/sdcard/Download/my_cad_project.mcad` (sha256 `37e9d653...`, 6 parts) is
-untouched and opens through "Open file...".
 
 ---
 
@@ -78,6 +71,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 
 - **Protect the owner's files.** Never save tests as `my_cad_project`. Set the file name to `e_test`
   first, read it on screen before every save, and delete `e_test.*` afterwards.
+- Java code: no anonymous or inner classes, use named static nested ones. javac 21 plus the d8 in build-tools 34 crashes on them.
 - **Device tests need the phone to themselves.** Test input once went into another app's chat. Check that
   MobileCAD or its picker is in front before every tap or typed text, and clear text fields before typing.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
