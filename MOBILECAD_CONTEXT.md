@@ -122,7 +122,7 @@ apksigner verify mobilecad-aligned.apk
 
 # 6. Install + launch (from any shell)
 adb install -r mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
 
 # 7. Verify
 adb logcat -v threadtime | grep MobileCAD:
@@ -136,7 +136,7 @@ adb logcat -v threadtime | grep MobileCAD:
 |------|---------|
 | `ndk-build/CMakeLists.txt` | Primary CMake entry (vk_video copy, find_package, link opts) |
 | `src/main.cpp` | NDK entry point, lifecycle/session/autosave, event loop, logging |
-| `src/platform/` | AndroidInsets (JNI system-bar insets), TouchRouter (menu vs canvas gesture ownership) |
+| `src/platform/` | AndroidInsets (JNI system-bar insets), FilePicker (document picker through `java/com/mobilecad/MainActivity.java`), TouchRouter (menu vs canvas gesture ownership) |
 | `src/app/CADApp.cpp` / `.h` | CADApp core (init, cleanup, history, session, autosave) |
 | `src/app/CADAppRender.cpp` | Vulkan setup, drawFrame, recordCommandBuffer, onWindowResized |
 | `src/app/CADAppScene.cpp` / `CADAppIO.cpp` / `CADAppInput.cpp` | Scene editing / file I/O / touch handling |

@@ -99,13 +99,13 @@ if [ ! -f "${LIBCXX}" ]; then
         -o "${LIBCXX}"
 fi
 
-# 4. classes.dex from Java stubs (hasCode=true needs one)
+# 4. classes.dex: MainActivity (the file picker) and the generated stubs
 rm -rf build/mcad-tmp/java build/mcad-tmp/classes build/mcad-tmp/dex
 mkdir -p build/mcad-tmp/java build/mcad-tmp/classes build/mcad-tmp/dex
 echo 'package com.mobilecad; public class R {}' > build/mcad-tmp/java/R.java
 echo 'package com.mobilecad; public class BuildConfig {}' > build/mcad-tmp/java/BuildConfig.java
-javac -source 8 -target 8 -bootclasspath "${ANDROID_JAR}" -d build/mcad-tmp/classes \
-    build/mcad-tmp/java/*.java 2>/dev/null
+javac -Xlint:-options -source 8 -target 8 -bootclasspath "${ANDROID_JAR}" \
+    -d build/mcad-tmp/classes build/mcad-tmp/java/*.java java/com/mobilecad/*.java
 "${BUILD_TOOLS_DIR}/d8" --lib "${ANDROID_JAR}" --output build/mcad-tmp/dex \
     build/mcad-tmp/classes/com/mobilecad/*.class
 
@@ -134,5 +134,5 @@ if [ "${INSTALL}" -eq 1 ]; then
     adb shell input keyevent 3
     sleep 2
     adb install -r mobilecad-aligned.apk
-    adb shell am start -n com.mobilecad/android.app.NativeActivity
+    adb shell am start -n com.mobilecad/.MainActivity
 fi

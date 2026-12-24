@@ -447,7 +447,7 @@ void CADApp::requestLoad(ProjectFormat format)
     const auto internalTime = std::filesystem::last_write_time(paths[1], internalError);
     if (!downloadError && !internalError && internalTime > downloadTime)
         std::swap(paths[0], paths[1]);
-    requestLoad({format, std::move(paths)});
+    requestLoad({format, std::move(paths), {}});
 }
 
 static std::string lowerExtension(const std::string& path)
@@ -460,7 +460,7 @@ static std::string lowerExtension(const std::string& path)
 void CADApp::requestLoadFile(const std::string& path)
 {
     const bool mcadx = lowerExtension(path) == ".mcadx";
-    requestLoad({mcadx ? ProjectFormat::Mcadx : ProjectFormat::Mcad, {path}});
+    requestLoad({mcadx ? ProjectFormat::Mcadx : ProjectFormat::Mcad, {path}, {}});
 }
 
 void CADApp::requestLoad(LoadRequest request)
@@ -472,6 +472,48 @@ void CADApp::requestLoad(LoadRequest request)
         return;
     }
     loadProject(request);
+    discardTemporaryCopy(request);
+}
+
+void CADApp::discardTemporaryCopy(const LoadRequest& request)
+{
+    if (!request.pickedName.empty())
+        std::remove(request.paths.front().c_str());
+}
+
+bool CADApp::hasOpenPopup() const
+{
+    return ImGui::GetCurrentContext() && !GImGui->OpenPopupStack.empty();
+}
+
+void CADApp::openPickedFile(const std::string& path, const std::string& displayName,
+                            const std::string& error)
+{
+    const std::string ext = lowerExtension(displayName);
+    if (error.empty() && (ext == ".mcad" || ext == ".mcadx"))
+    {
+        requestLoad(
+            {ext == ".mcadx" ? ProjectFormat::Mcadx : ProjectFormat::Mcad, {path}, displayName});
+        return;
+    }
+    // The window was recreated behind the picker, so the menu is back at the top
+    m_showProjectStatus = true;
+    if (!error.empty())
+    {
+        m_projectStatus = error;
+        return;
+    }
+    if (ext == ".stl" || ext == ".obj")
+    {
+        importMeshFile(path);
+        m_projectStatus = m_importStatus;  // shown next to the button
+    }
+    else
+    {
+        m_projectStatus =
+            "Can't open " + displayName + ". Choose a .mcad, .mcadx, .stl or .obj file.";
+    }
+    std::remove(path.c_str());
 }
 
 bool CADApp::loadProject(const LoadRequest& request)
@@ -479,6 +521,7 @@ bool CADApp::loadProject(const LoadRequest& request)
     if (!m_vkContext)
         return false;
 
+    m_showProjectStatus = !request.pickedName.empty();
     const bool mcadx = request.format == ProjectFormat::Mcadx;
     std::string error;  // of the first copy that exists
     auto fail = [&error](const std::string& path, const char* message)
@@ -521,12 +564,16 @@ bool CADApp::loadProject(const LoadRequest& request)
         // Undo must not bring the previous project back under this one's name
         m_undoStack.clear();
         m_redoStack.clear();
-        setCustomFileName(std::filesystem::path(path).stem().string().c_str());
-        m_projectFile = path;
+        // A picked file is only a temporary copy, so the next save must ask before replacing
+        // anything
+        const bool picked = !request.pickedName.empty();
+        const std::string& source = picked ? request.pickedName : path;
+        setCustomFileName(std::filesystem::path(source).stem().string().c_str());
+        m_projectFile = picked ? "" : path;
 
         char buf[256];
         snprintf(buf, sizeof(buf), "Loaded %zu %s <- %s", m_objects.size(),
-                 mcadx ? "BIM parts" : "parts", path.c_str());
+                 mcadx ? "BIM parts" : "parts", source.c_str());
         m_projectStatus = buf;
         LOGI("%s", buf);
         return true;

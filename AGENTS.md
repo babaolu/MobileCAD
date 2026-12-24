@@ -78,7 +78,7 @@ apksigner verify mobilecad-aligned.apk
 
 # 6. Install + launch
 adb install -r mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
 
 # 7. Verify
 adb logcat -v threadtime | grep MobileCAD:
@@ -118,6 +118,7 @@ src/
 ├── main.cpp                                  # NDK entry — android_main, lifecycle/session/autosave, BACK key, event loop
 ├── platform/
 │   ├── AndroidInsets.{h,cpp}                 # System-bar + cutout insets via JNI (retried until the view is attached)
+│   ├── FilePicker.{h,cpp}                    # "Open file...": document picker via java/com/mobilecad/MainActivity.java
 │   └── TouchRouter.{h,cpp}                   # Per-gesture touch ownership (ImGui menu vs 3D canvas), CANCEL/POINTER_UP
 ├── app/
 │   ├── CADApp.h                              # CADApp class (all members)
@@ -193,7 +194,7 @@ scripts/build_apk.sh                          # Automated one-step build & packa
   ```
 - **Launching MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
   ```
 - **Stopping MobileCAD**:
   ```bash

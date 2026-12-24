@@ -94,11 +94,12 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../external/manifold manifold EXCLUDE_FROM_ALL)
 
 # ----------------------------------------------------------------------
-# Shared library (loaded by NativeActivity)
+# Shared library (loaded by com.mobilecad.MainActivity, a NativeActivity)
 # ----------------------------------------------------------------------
 set(SOURCES
     ../src/main.cpp
     ../src/platform/AndroidInsets.cpp
+    ../src/platform/FilePicker.cpp
     ../src/platform/TouchRouter.cpp
     ../src/app/CADApp.cpp
     ../src/app/CADAppRender.cpp

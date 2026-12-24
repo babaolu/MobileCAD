@@ -34,10 +34,12 @@ MobileCAD/
 ├── ndk-build/
 │   ├── CMakeLists.txt         # Primary NDK CMake config (compiler-rt, 16 KB alignment, libc++ paths)
 │   └── AndroidManifest.xml    # Canonical APK manifest (hasCode=true, Vulkan 1.3/1.4, portrait)
+├── java/com/mobilecad/MainActivity.java  # NativeActivity + document picker
 ├── src/
 │   ├── main.cpp               # NDK entry point (android_main, lifecycle/session/autosave, event loop)
 │   ├── platform/
 │   │   ├── AndroidInsets.h/cpp # System-bar + cutout insets via JNI
+│   │   ├── FilePicker.h/cpp   # "Open file...": Android document picker via MainActivity
 │   │   └── TouchRouter.h/cpp  # Per-gesture touch ownership (menu vs canvas)
 │   ├── app/
 │   │   ├── CADApp.h           # Main application class orchestrator
@@ -87,7 +89,7 @@ This project is developed directly on a **Samsung Galaxy S23 Ultra** smartphone 
 
 - **Host**: Termux on Samsung Galaxy S23 Ultra (`aarch64-linux-android`)
 - **Compiler**: Clang 17+ (native ARM64 targeting `aarch64-linux-android34`)
-- **Binary**: Native ARM64 shared library (`libmobilecad.so` loaded by `android.app.NativeActivity`)
+- **Binary**: Native ARM64 shared library (`libmobilecad.so` loaded by `com.mobilecad.MainActivity`, a `NativeActivity`)
 - **Deployment**: Direct APK installation via `adb` (connecting over local Wi-Fi debugging with dynamic port)
 
 ## Development Setup
@@ -260,7 +262,7 @@ After installation, confirm:
   ```
 - **Launching MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
   ```
 - **Stopping MobileCAD**:
   ```bash

@@ -17,6 +17,7 @@
 #include "imgui_impl_android.h"
 #include "imgui_internal.h"
 #include "platform/AndroidInsets.h"
+#include "platform/FilePicker.h"
 #include "platform/TouchRouter.h"
 #include "rendering/Pipeline.h"
 
@@ -78,6 +79,7 @@ static void requestAppExit(android_app* app, ExitMode mode)
         {
             g_clearingSession = true;
             g_session.reset();
+            platform::discardPickedFiles();
             std::string path = autosavePath(app);
             if (!path.empty())
             {
@@ -129,6 +131,7 @@ static void handleCmd(android_app* app, int32_t cmd)
                     requestAppExit(app,
                                    clearSession ? ExitMode::ClearSession : ExitMode::KeepSession);
                 });
+            g_cadApp->setOpenFileCallback([app]() { platform::openFilePicker(app); });
             if (app->activity && app->activity->internalDataPath)
             {
                 std::string stlPath =
@@ -322,6 +325,12 @@ extern "C" __attribute__((visibility("default"))) void android_main(struct andro
 
         if (g_cadApp && !g_exitRequested)
         {
+            // APP_CMD_INIT_WINDOW has restored the session by now. A file waits while a popup is
+            // open.
+            platform::PickedFile picked;
+            if (!g_cadApp->hasOpenPopup() && platform::takePickedFile(picked))
+                g_cadApp->openPickedFile(picked.path, picked.displayName, picked.error);
+
             if (!g_cadApp->drawFrame())
             {
                 // vkQueueSubmit or vkQueuePresentKHR returned an error

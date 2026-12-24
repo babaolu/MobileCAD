@@ -26,7 +26,7 @@ Get the latest pre-compiled, 16 KB page-aligned, and signed release APK:
 ```bash
 # Direct on-device install via ADB:
 adb install -r MobileCAD-arm64-v8a.apk
-adb shell "am start -n com.mobilecad/android.app.NativeActivity"
+adb shell "am start -n com.mobilecad/.MainActivity"
 ```
 
 ---
@@ -189,7 +189,7 @@ To compile `libmobilecad.so`, generate `classes.dex`, assemble the staging packa
 ./scripts/build_apk.sh
 ```
 
-If an active ADB device is connected (e.g. `adb connect 192.168.0.x:<port>`), `build_apk.sh` automatically installs `mobilecad-aligned.apk` and launches `com.mobilecad/android.app.NativeActivity`.
+If an active ADB device is connected (e.g. `adb connect 192.168.0.x:<port>`), `build_apk.sh` automatically installs `mobilecad-aligned.apk` and launches `com.mobilecad/.MainActivity`.
 
 ### 4. Live Logcat Monitoring
 ```bash

@@ -62,6 +62,12 @@ class CADApp
     bool loadScene(const std::string& filepath);  // autosave restore; user loads: requestLoad()
     bool importMeshFile(const std::string& filepath);
     void refreshDiscoveredFiles();
+    // "Open file..." shows the system picker; its result comes back later through openPickedFile()
+    void setOpenFileCallback(std::function<void()> cb) { m_openFileCallback = std::move(cb); }
+    // path is a temporary copy, deleted once it has been loaded or declined
+    void openPickedFile(const std::string& path, const std::string& displayName,
+                        const std::string& error);
+    bool hasOpenPopup() const;
     void setExportPath(const std::string& path) { m_exportPath = path; }
     const std::string& getExportPath() const { return m_exportPath; }
     const std::string& getExportStatus() const { return m_exportStatus; }
@@ -265,6 +271,7 @@ class CADApp
     std::string m_exportPath;  // set by main.cpp
     std::string m_exportStatus;
     std::string m_projectStatus;
+    bool m_showProjectStatus{false};  // open the Project section and scroll to m_projectStatus
     std::string m_importStatus;
     std::vector<std::string> m_discoveredMeshFiles;
     int m_selectedMeshFileIdx{0};
@@ -288,11 +295,13 @@ class CADApp
     {
         ProjectFormat format{ProjectFormat::None};
         std::vector<std::string> paths;  // tried in order until one loads
+        std::string pickedName;          // not empty: paths[0] is a temporary copy of this file
     };
     void requestLoad(ProjectFormat format);         // the current project name, newest copy first
     void requestLoadFile(const std::string& path);  // .mcad or .mcadx by extension
     void requestLoad(LoadRequest request);
     bool loadProject(const LoadRequest& request);  // on failure only m_projectStatus changes
+    static void discardTemporaryCopy(const LoadRequest& request);
     void replaceScene(std::vector<SceneObject> objects);
     void renderLoadConfirm();
     LoadRequest m_pendingLoad;
@@ -300,6 +309,7 @@ class CADApp
 
     // Lifecycle exit callback
     std::function<void(bool clearSession)> m_exitCallback;
+    std::function<void()> m_openFileCallback;
 
     // UI toolbar state
     bool m_showMenu{true};

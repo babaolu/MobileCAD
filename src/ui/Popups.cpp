@@ -771,6 +771,7 @@ void CADApp::renderLoadConfirm()
         loadProject(request);
     else
         LOGI("load: cancelled");
+    discardTemporaryCopy(request);
 }
 
 // Confirmation before a CSG operation turns editable BIM parts into baked solids

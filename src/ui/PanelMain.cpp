@@ -1213,6 +1213,8 @@ void CADApp::renderBimSection()
 void CADApp::renderProjectSection()
 {
     // 6. Project Save / Load & Export Section
+    if (m_showProjectStatus)
+        ImGui::SetNextItemOpen(true);
     if (sectionHeader("Project Save / Load & Export"))
     {
         ImGui::Text("File Name: [ %s ]", m_customFileName);
@@ -1241,9 +1243,16 @@ void CADApp::renderProjectSection()
         {
             requestLoad(ProjectFormat::Mcadx);
         }
+        if (fillButton("Open file...") && m_openFileCallback)
+        {
+            m_openFileCallback();
+        }
         if (!m_projectStatus.empty())
         {
             ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.8f, 1.0f), "%s", m_projectStatus.c_str());
+            if (m_showProjectStatus)
+                ImGui::SetScrollHereY();
+            m_showProjectStatus = false;
         }
         ImGui::TextDisabled("Workspace: /sdcard/Download/%s.{mcad,mcadx}", m_customFileName);
 

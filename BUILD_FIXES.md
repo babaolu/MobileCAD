@@ -277,7 +277,7 @@ apksigner verify mobilecad-aligned.apk
 # ── From Termux (outside PRoot) ──────────────────────────────────
 
 adb install -r /root/AI/MobileCAD/mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
 adb logcat MobileCAD:* *:S
 ```
 

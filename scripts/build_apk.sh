@@ -66,13 +66,14 @@ if [ ! -f "${LIBCXX_CACHED}" ] || ! readelf -l "${LIBCXX_CACHED}" | grep -q "0x4
         -o "${LIBCXX_CACHED}"
 fi
 
-# 5. Build classes.dex from Java stubs
+# 5. Build classes.dex: MainActivity (the file picker) and the generated stubs
 echo "--- Compiling classes.dex ---"
 rm -rf build/mcad-tmp/java build/mcad-tmp/classes build/mcad-tmp/dex
 mkdir -p build/mcad-tmp/java build/mcad-tmp/classes build/mcad-tmp/dex
 echo 'package com.mobilecad; public class R {}' > build/mcad-tmp/java/R.java
 echo 'package com.mobilecad; public class BuildConfig {}' > build/mcad-tmp/java/BuildConfig.java
-javac -source 8 -target 8 -bootclasspath "${ANDROID_JAR}" -d build/mcad-tmp/classes build/mcad-tmp/java/*.java 2>/dev/null
+javac -Xlint:-options -source 8 -target 8 -bootclasspath "${ANDROID_JAR}" \
+    -d build/mcad-tmp/classes build/mcad-tmp/java/*.java java/com/mobilecad/*.java
 bash "${D8}" --lib "${ANDROID_JAR}" --output build/mcad-tmp/dex build/mcad-tmp/classes/com/mobilecad/*.class
 
 # 6. Assemble staging directory
@@ -136,5 +137,5 @@ if command -v adb &>/dev/null && adb devices | grep -E "device$" >/dev/null 2>&1
     echo "--- Connected device found (${DEVICE}): Installing APK ---"
     adb -s "${DEVICE}" install -r mobilecad-aligned.apk
     echo "--- Launching com.mobilecad ---"
-    adb -s "${DEVICE}" shell "am force-stop com.mobilecad; am start -n com.mobilecad/android.app.NativeActivity"
+    adb -s "${DEVICE}" shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
 fi
