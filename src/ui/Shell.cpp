@@ -72,6 +72,26 @@ float CADApp::sheetTargetHeight(const ShellLayout& l) const
     return 0.0f;
 }
 
+void CADApp::updateViewShift(const ShellLayout& l)
+{
+    // At full height the model is hidden, so the shift stays as it is at half height
+    const float sheetH =
+        std::min(m_sheetDragging ? m_sheetH : sheetTargetHeight(l), l.halfH) + m_modeBarH;
+    const float middle = (l.topBarBottom + l.bottomBarTop - sheetH) * 0.5f;
+    const float target = middle - ImGui::GetIO().DisplaySize.y * 0.5f;
+    m_viewShiftY = m_viewShiftSet ? ease(m_viewShiftY, target) : target;
+    m_viewShiftSet = true;
+}
+
+utils::math::Mat4f CADApp::screenMatrix() const
+{
+    if (!m_swapchain || m_swapchain->getExtent().height == 0)
+        return m_camera.getScreenMatrix(1.0f, 0.0f);
+    const float w = static_cast<float>(m_swapchain->getExtent().width);
+    const float h = static_cast<float>(m_swapchain->getExtent().height);
+    return m_camera.getScreenMatrix(w / h, m_viewShiftY / h);
+}
+
 void CADApp::openTab(UiTab tab)
 {
     if (m_sheet == SheetState::Closed)
@@ -115,6 +135,7 @@ void CADApp::renderImGui()
         openTab(UiTab::File);
 
     const ShellLayout l = shellLayout();
+    updateViewShift(l);  // before the overlays, so that they match this frame's picture
     renderCaliperOverlay();
     renderArchBlueprintOverlay();
 

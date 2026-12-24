@@ -81,8 +81,7 @@ void CADApp::onTouchDown(float x0, float y0)
         float screenH = static_cast<float>(getSwapchainExtentH());
         if (screenW > 0.0f && screenH > 0.0f)
         {
-            float aspect = screenW / screenH;
-            auto viewProj = m_camera.getViewProjectionMatrix(aspect);
+            const auto viewProj = screenMatrix();
             auto ray = utils::math::Ray::screenPointToRay(x0, y0, screenW, screenH, viewProj);
             if (std::abs(ray.dir.y) > 1e-4f)
             {
@@ -134,8 +133,7 @@ void CADApp::onTouchUp(float x0, float y0)
         float screenH = static_cast<float>(getSwapchainExtentH());
         if (screenW > 0.0f && screenH > 0.0f)
         {
-            float aspect = screenW / screenH;
-            auto viewProj = m_camera.getViewProjectionMatrix(aspect);
+            const auto viewProj = screenMatrix();
             auto ray = utils::math::Ray::screenPointToRay(x0, y0, screenW, screenH, viewProj);
 
             dispatchTap(ray, x0, y0);
@@ -196,8 +194,7 @@ void CADApp::onTouchMove(int32_t pointerCount, float x0, float y0, float x1, flo
             float screenH = static_cast<float>(getSwapchainExtentH());
             if (screenW > 0.0f && screenH > 0.0f)
             {
-                float aspect = screenW / screenH;
-                auto viewProj = m_camera.getViewProjectionMatrix(aspect);
+                const auto viewProj = screenMatrix();
                 auto ray = utils::math::Ray::screenPointToRay(x0, y0, screenW, screenH, viewProj);
                 if (std::abs(ray.dir.y) > 1e-4f)
                 {

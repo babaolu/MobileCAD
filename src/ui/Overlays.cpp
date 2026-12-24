@@ -35,7 +35,7 @@ bool CADApp::projectToScreen(const utils::math::Vec3f& world, ImVec2* screen) co
     const float screenH = static_cast<float>(getSwapchainExtentH());
     if (screenW <= 0.0f || screenH <= 0.0f)
         return false;
-    const auto vp = m_camera.getViewProjectionMatrix(screenW / screenH);
+    const auto vp = screenMatrix();
 
     const float w = vp(3, 0) * world.x + vp(3, 1) * world.y + vp(3, 2) * world.z + vp(3, 3);
     if (w <= 0.001f)

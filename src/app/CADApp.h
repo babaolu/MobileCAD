@@ -382,8 +382,24 @@ class CADApp
     int m_measurePointCount{0};
     utils::math::Vec3f m_measurePtA{0.0f, 0.0f, 0.0f};
     utils::math::Vec3f m_measurePtB{0.0f, 0.0f, 0.0f};
+    // The shell around the 3D view (Shell.cpp). Positions in px; "min"/"max" are the safe area.
+    struct ShellLayout
+    {
+        ImVec2 min;
+        ImVec2 max;
+        float topBarBottom{0.0f};
+        float bottomBarTop{0.0f};
+        float halfH{0.0f};  // sheet heights
+        float fullH{0.0f};
+    };
     bool projectToScreen(const utils::math::Vec3f& world, ImVec2* screen) const;
     void renderCaliperOverlay();
+    // The camera target is drawn in the middle of the free area between the bars and the sheet:
+    // m_viewShiftY px below the screen centre (negative: above). Never saved.
+    utils::math::Mat4f screenMatrix() const;  // world to screen, with the shift
+    void updateViewShift(const ShellLayout& l);
+    float m_viewShiftY{0.0f};
+    bool m_viewShiftSet{false};
 
     // 3D Surface picking & Per-surface material
     void applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const SurfaceMaterial& mat);
@@ -410,16 +426,6 @@ class CADApp
 
     // UI & Rendering
     void renderImGui();
-    // The shell around the 3D view (Shell.cpp). Positions in px; "min"/"max" are the safe area.
-    struct ShellLayout
-    {
-        ImVec2 min;
-        ImVec2 max;
-        float topBarBottom{0.0f};
-        float bottomBarTop{0.0f};
-        float halfH{0.0f};  // sheet heights
-        float fullH{0.0f};
-    };
     ShellLayout shellLayout() const;
     float sheetTargetHeight(const ShellLayout& l) const;
     void openTab(UiTab tab);  // at half height if the sheet is closed

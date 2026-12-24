@@ -105,6 +105,17 @@ class Camera
         auto view = getViewMatrix();
         return proj * view;
     }
+
+    // World to screen as the user sees it, for picking and for overlays. The picture is drawn with
+    // getViewProjectionMatrix() in a viewport moved down by `shiftY` viewport heights (the shader
+    // derives lighting from clip coordinates, so the GPU matrix must stay unshifted); this matrix
+    // contains the same move. The shift is an argument because Camera is saved to files.
+    utils::math::Mat4f getScreenMatrix(float aspect, float shiftY) const noexcept
+    {
+        // clip y += 2 * shiftY * w
+        return utils::math::Mat4f::translation(0.0f, 2.0f * shiftY, 0.0f) *
+               getViewProjectionMatrix(aspect);
+    }
 };
 
 }  // namespace rendering
