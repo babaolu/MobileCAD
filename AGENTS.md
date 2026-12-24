@@ -3,7 +3,7 @@
 > **Picking up work?** Read [HANDOFF.md](HANDOFF.md) first: current state, next tasks, decisions and traps.
 > Update its "Now" section before you stop.
 
-C++20 / Vulkan Android NDK app. ARM64-only target (`arm64-v8a`, `minSdk=34`). No Gradle.
+C++20 / Vulkan Android NDK app. ARM64-only target (`arm64-v8a`, `minSdk=29`, `targetSdk=34`). No Gradle.
 ADB WiFi device: Dynamic pairing/connect port (e.g., `192.168.0.131:<PORT>`). **Never hardcode ports**; always query via `adb devices` or ask/query at session start (`adb connect 192.168.0.131:<PORT>`).
 
 ## Prerequisites
@@ -95,7 +95,7 @@ Key logcat milestones (in order):
 
 **`ndk-build/CMakeLists.txt` is the only correct CMake entry point.** The root `CMakeLists.txt` only defines a `compile_shaders` shim target. Gradle was completely purged; `ndk-build/` is the sole native build configuration.
 
-**`android_main` signature must be exact** — Use `extern "C" __attribute__((visibility("default")))` on the symbol (`src/main.cpp:125`). Missing either → installs and launches but never calls your code (black screen, no logcat output).
+**`android_main` signature must be exact** — Use `extern "C" __attribute__((visibility("default")))` on the symbol (`src/main.cpp`). Missing either → installs and launches but never calls your code (black screen, no logcat output).
 
 **NDK r26 removed `pendingCommand` / `android_app_clear_pending_cmd`.** The event loop must use `ALooper_pollOnce()` + `source->process(state, source)` (`src/main.cpp`).
 
@@ -127,12 +127,15 @@ src/
 │   ├── CADAppIO.cpp                          # STL/OBJ/STEP/DXF export, .mcad/.mcadx save/load, mesh import
 │   ├── CADAppInput.cpp                       # onTouchEvent: per-action handlers + per-mode tap dispatch
 │   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
-├── scene/SceneTypes.h                        # PrimitiveParams, SceneObject, HistoryState, SessionState, ...
+├── scene/
+│   ├── SceneTypes.h                          # PrimitiveParams, SceneObject, HistoryState, SessionState, ...
+│   └── BimRules.{h,cpp}                      # BIM limits and opening placement, shared by the UI and rebuilds
 ├── ui/
 │   ├── UiWidgets.{h,cpp}                     # app::ui layout helpers (wrapping headers/checkboxes/combos/buttons)
 │   ├── UiControls.cpp                        # Steppers, numeric/int/Vec3 controls, numpad targets
 │   ├── UiStyle.cpp                           # ImGui init, font, dp scale, UI prefs, safe area, window clamp, drag-scroll
 │   ├── PanelMain.cpp                         # renderImGui + one function per menu section
+│   ├── PanelBim.cpp                          # BIM inspector (wall, door, window, stair, roof)
 │   ├── PanelHelp.cpp                         # Help & User Guide window
 │   ├── Popups.cpp                            # Numpad, file-name keyboard, exit flow
 │   └── Overlays.cpp                          # Compass, caliper and blueprint overlays
