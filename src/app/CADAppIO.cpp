@@ -394,20 +394,31 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
     return false;
 }
 
-void CADApp::adoptProjectFile(const std::string& filepath)
+// Replaces every part and rebuilds their meshes. If that throws, the old parts are put back.
+void CADApp::replaceScene(std::vector<SceneObject> objects)
 {
-    const std::string stem = std::filesystem::path(filepath).stem().string();
-    if (!stem.empty())
-        setCustomFileName(stem.c_str());
-    m_projectFile = filepath;
-}
-
-bool CADApp::loadWorkspaceFile(const std::string& filepath)
-{
-    if (!loadScene(filepath))
-        return false;
-    adoptProjectFile(filepath);
-    return true;
+    const int oldSelected = m_selectedIndex;
+    const bool oldDirty = m_dirty;
+    std::swap(m_objects, objects);
+    m_selectedIndex = m_objects.empty() ? -1 : 0;
+    try
+    {
+        for (size_t i = 0; i < m_objects.size(); ++i)
+        {
+            if (normalizeLegacyBim(m_objects[i]))
+                LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
+            rebuildObjectGeometry(i);
+            applyPresetZeroSurfaces(m_objects[i]);
+        }
+    }
+    catch (...)
+    {
+        std::swap(m_objects, objects);
+        m_selectedIndex = oldSelected;
+        m_dirty = oldDirty;
+        throw;
+    }
+    m_dirty = false;
 }
 
 bool CADApp::loadScene(const std::string& filepath)
@@ -415,103 +426,116 @@ bool CADApp::loadScene(const std::string& filepath)
     if (!m_vkContext)
         return false;
 
-    if (!std::filesystem::exists(filepath))
-    {
-        m_projectStatus = "Load failed: File not found";
+    std::vector<SceneObject> objects;
+    if (!io::SceneSerializer::loadWorkspace(filepath, objects))
         return false;
-    }
-
-    std::vector<SceneObject> loadedObjects;
-    bool ok = io::SceneSerializer::loadWorkspace(filepath, loadedObjects);
-    if (!ok)
-    {
-        m_projectStatus = "Load failed: Cannot parse .mcad file";
-        return false;
-    }
-
-    m_objects = std::move(loadedObjects);
-    m_selectedIndex = m_objects.empty() ? -1 : 0;
-
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (normalizeLegacyBim(m_objects[i]))
-            LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
-        rebuildObjectGeometry(i);
-        applyPresetZeroSurfaces(m_objects[i]);
-    }
-
-    char buf[256];
-    snprintf(buf, sizeof(buf), "Loaded %zu parts <- %s", m_objects.size(), filepath.c_str());
-    m_projectStatus = buf;
-    LOGI("%s", buf);
-    m_dirty = false;
+    replaceScene(std::move(objects));
+    m_projectStatus = "Loaded " + std::to_string(m_objects.size()) + " parts <- " + filepath;
+    LOGI("%s", m_projectStatus.c_str());
     return true;
 }
 
-bool CADApp::loadWorkspace()
+void CADApp::requestLoad(ProjectFormat format)
 {
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcad";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".mcad";
+    const std::string file =
+        std::string(m_customFileName) + (format == ProjectFormat::Mcadx ? ".mcadx" : ".mcad");
+    std::vector<std::string> paths = {"/sdcard/Download/" + file, m_uiConfig.dataDir + "/" + file};
 
-    if (loadWorkspaceFile(downloadPath))
-        return true;
-
-    LOGI("Primary load from %s failed, attempting fallback: %s", downloadPath.c_str(),
-         internalPath.c_str());
-    return loadWorkspaceFile(internalPath);
+    // After a save that fell back to internal storage, the Download copy is the older one
+    std::error_code downloadError;
+    std::error_code internalError;
+    const auto downloadTime = std::filesystem::last_write_time(paths[0], downloadError);
+    const auto internalTime = std::filesystem::last_write_time(paths[1], internalError);
+    if (!downloadError && !internalError && internalTime > downloadTime)
+        std::swap(paths[0], paths[1]);
+    requestLoad({format, std::move(paths)});
 }
 
-bool CADApp::loadMCADXFile(const std::string& filepath)
+static std::string lowerExtension(const std::string& path)
+{
+    std::string ext = std::filesystem::path(path).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    return ext;
+}
+
+void CADApp::requestLoadFile(const std::string& path)
+{
+    const bool mcadx = lowerExtension(path) == ".mcadx";
+    requestLoad({mcadx ? ProjectFormat::Mcadx : ProjectFormat::Mcad, {path}});
+}
+
+void CADApp::requestLoad(LoadRequest request)
+{
+    if (m_dirty)
+    {
+        m_pendingLoad = std::move(request);
+        m_loadConfirmNeedOpen = true;
+        return;
+    }
+    loadProject(request);
+}
+
+bool CADApp::loadProject(const LoadRequest& request)
 {
     if (!m_vkContext)
         return false;
 
-    if (!std::filesystem::exists(filepath))
+    const bool mcadx = request.format == ProjectFormat::Mcadx;
+    std::string error;  // of the first copy that exists
+    auto fail = [&error](const std::string& path, const char* message)
     {
-        m_projectStatus = "Load failed: File not found";
-        return false;
-    }
-
-    std::vector<SceneObject> loadedObjects;
-    bool ok = io::ArchFormat::loadMCADX(filepath, loadedObjects, m_camera);
-    if (!ok)
+        LOGE("load: %s: %s", path.c_str(), message);
+        if (error.empty())
+            error = message;
+    };
+    for (const std::string& path : request.paths)
     {
-        m_projectStatus = "Load failed: Invalid .mcadx container";
-        return false;
-    }
+        if (!fileExists(path))
+            continue;
+        if (!std::ifstream(path, std::ios::binary).is_open())
+        {
+            fail(path, "Can't read this file. Use Open file... to choose it.");
+            continue;
+        }
+        try
+        {
+            std::vector<SceneObject> objects;
+            rendering::Camera camera = m_camera;
+            const bool ok = mcadx ? io::ArchFormat::loadMCADX(path, objects, camera)
+                                  : io::SceneSerializer::loadWorkspace(path, objects);
+            if (!ok)
+            {
+                fail(path, mcadx ? "Load failed: Invalid .mcadx container"
+                                 : "Load failed: Cannot parse .mcad file");
+                continue;
+            }
+            replaceScene(std::move(objects));
+            m_camera = camera;
+        }
+        catch (const std::exception& e)  // a damaged file can ask for absurd sizes
+        {
+            LOGE("load: %s: %s", path.c_str(), e.what());
+            fail(path, "Load failed: The file is damaged");
+            continue;
+        }
 
-    adoptProjectFile(filepath);
+        // Undo must not bring the previous project back under this one's name
+        m_undoStack.clear();
+        m_redoStack.clear();
+        setCustomFileName(std::filesystem::path(path).stem().string().c_str());
+        m_projectFile = path;
 
-    m_objects = std::move(loadedObjects);
-    m_selectedIndex = m_objects.empty() ? -1 : 0;
-
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (normalizeLegacyBim(m_objects[i]))
-            LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
-        rebuildObjectGeometry(i);
-        applyPresetZeroSurfaces(m_objects[i]);
-    }
-
-    char buf[256];
-    snprintf(buf, sizeof(buf), "Loaded %zu BIM parts <- %s", m_objects.size(), filepath.c_str());
-    m_projectStatus = buf;
-    LOGI("%s", buf);
-    m_dirty = false;
-    return true;
-}
-
-bool CADApp::loadMCADX()
-{
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".mcadx";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".mcadx";
-
-    if (loadMCADXFile(downloadPath))
+        char buf[256];
+        snprintf(buf, sizeof(buf), "Loaded %zu %s <- %s", m_objects.size(),
+                 mcadx ? "BIM parts" : "parts", path.c_str());
+        m_projectStatus = buf;
+        LOGI("%s", buf);
         return true;
-
-    LOGI("Primary MCADX load from %s failed, attempting fallback: %s", downloadPath.c_str(),
-         internalPath.c_str());
-    return loadMCADXFile(internalPath);
+    }
+    if (error.empty())
+        fail(request.paths.empty() ? "" : request.paths.front(), "Load failed: File not found");
+    m_projectStatus = error;
+    return false;
 }
 
 bool CADApp::importMeshFile(const std::string& filepath)
@@ -655,8 +679,7 @@ void CADApp::refreshDiscoveredFiles()
                 {
                     if (entry.is_regular_file())
                     {
-                        std::string ext = entry.path().extension().string();
-                        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                        const std::string ext = lowerExtension(entry.path().string());
                         if (ext == ".stl" || ext == ".obj" || ext == ".mcad" || ext == ".mcadx")
                         {
                             m_discoveredMeshFiles.push_back(entry.path().string());

@@ -58,12 +58,8 @@ class CADApp
     bool exportDXF();
     // Project saves replace only the session's own file unless replaceConfirmed; see requestSave()
     bool saveWorkspace(bool replaceConfirmed = false);
-    bool loadWorkspace();
     bool saveMCADX(bool replaceConfirmed = false);
-    bool loadMCADX();
-    bool loadScene(const std::string& filepath);          // .mcad scene only (autosave restore)
-    bool loadWorkspaceFile(const std::string& filepath);  // user load: also names the project
-    bool loadMCADXFile(const std::string& filepath);
+    bool loadScene(const std::string& filepath);  // autosave restore; user loads: requestLoad()
     bool importMeshFile(const std::string& filepath);
     void refreshDiscoveredFiles();
     void setExportPath(const std::string& path) { m_exportPath = path; }
@@ -283,10 +279,24 @@ class CADApp
     };
     void requestSave(ProjectFormat format);  // asks before replacing any other existing file
     bool saveProject(ProjectFormat format, bool replaceConfirmed);
-    void adoptProjectFile(const std::string& filepath);  // after a user load
     void renderReplaceConfirm();
     ProjectFormat m_pendingSave{ProjectFormat::None};
     bool m_replaceConfirmNeedOpen{false};
+
+    // User loads: ask first if there is unsaved work, then replace the scene and its history
+    struct LoadRequest
+    {
+        ProjectFormat format{ProjectFormat::None};
+        std::vector<std::string> paths;  // tried in order until one loads
+    };
+    void requestLoad(ProjectFormat format);         // the current project name, newest copy first
+    void requestLoadFile(const std::string& path);  // .mcad or .mcadx by extension
+    void requestLoad(LoadRequest request);
+    bool loadProject(const LoadRequest& request);  // on failure only m_projectStatus changes
+    void replaceScene(std::vector<SceneObject> objects);
+    void renderLoadConfirm();
+    LoadRequest m_pendingLoad;
+    bool m_loadConfirmNeedOpen{false};
 
     // Lifecycle exit callback
     std::function<void(bool clearSession)> m_exitCallback;

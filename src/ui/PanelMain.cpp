@@ -156,6 +156,7 @@ void CADApp::renderImGui()
     renderExitFlow();
     renderCsgBakeConfirm();
     renderReplaceConfirm();
+    renderLoadConfirm();
 }
 
 void CADApp::renderMenuHeader(float fullW, float compactW)
@@ -1227,7 +1228,7 @@ void CADApp::renderProjectSection()
         }
         if (fillButton("Load Workspace (.mcad)"))
         {
-            loadWorkspace();
+            requestLoad(ProjectFormat::Mcad);
         }
         if (fillButton("Save Extended CAD/BIM (.mcadx)"))
         {
@@ -1235,7 +1236,7 @@ void CADApp::renderProjectSection()
         }
         if (fillButton("Load Extended (.mcadx)"))
         {
-            loadMCADX();
+            requestLoad(ProjectFormat::Mcadx);
         }
         if (!m_projectStatus.empty())
         {
@@ -1302,13 +1303,9 @@ void CADApp::renderProjectSection()
                     const std::string& selPath = m_discoveredMeshFiles[m_selectedMeshFileIdx];
                     std::string ext = std::filesystem::path(selPath).extension().string();
                     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-                    if (ext == ".mcad")
+                    if (ext == ".mcad" || ext == ".mcadx")
                     {
-                        loadWorkspaceFile(selPath);
-                    }
-                    else if (ext == ".mcadx")
-                    {
-                        loadMCADXFile(selPath);
+                        requestLoadFile(selPath);
                     }
                     else
                     {

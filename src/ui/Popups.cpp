@@ -726,6 +726,53 @@ void CADApp::renderReplaceConfirm()
         LOGI("save: replace cancelled");
 }
 
+// Confirmation before a user load drops unsaved work
+void CADApp::renderLoadConfirm()
+{
+    if (m_pendingLoad.format == ProjectFormat::None)
+        return;
+    const char* title = "Open Project?";
+    if (m_loadConfirmNeedOpen)
+    {
+        ImGui::OpenPopup(title);
+        m_loadConfirmNeedOpen = false;
+    }
+
+    const ImVec2 areaMin = uiAreaMin();
+    const ImVec2 areaMax = uiAreaMax();
+    ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
+                            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    bool open = false;
+    bool cancel = true;  // closed without a choice (BACK): same as Cancel
+    if (ImGui::BeginPopupModal(title, nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+    {
+        keepCurrentWindowOnScreen();
+        const ImVec2 btn(std::min(dp(240.0f), (areaMax.x - areaMin.x) -
+                                                  ImGui::GetStyle().WindowPadding.x * 2.0f),
+                         touchTarget());
+        ImGui::PushTextWrapPos(btn.x);
+        ImGui::TextUnformatted("You have unsaved work. Open anyway?");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        open = ImGui::Button("Open", btn);
+        cancel = ImGui::Button("Cancel", btn);
+        if (open || cancel)
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (!open && !cancel)
+        return;
+
+    const LoadRequest request = std::move(m_pendingLoad);
+    m_pendingLoad = {};
+    if (open)
+        loadProject(request);
+    else
+        LOGI("load: cancelled");
+}
+
 // Confirmation before a CSG operation turns editable BIM parts into baked solids
 void CADApp::renderCsgBakeConfirm()
 {
