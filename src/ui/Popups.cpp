@@ -225,7 +225,7 @@ void CADApp::renderKeyboardPopup()
 {
     if (m_keyboardNeedOpen)
     {
-        ImGui::OpenPopup("Enter Project / File Name");
+        ImGui::OpenPopup("Project name");
         m_keyboardNeedOpen = false;
     }
 
@@ -241,8 +241,7 @@ void CADApp::renderKeyboardPopup()
     ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 
-    if (ImGui::BeginPopupModal("Enter Project / File Name", nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize))
+    if (ImGui::BeginPopupModal("Project name", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         keepCurrentWindowOnScreen();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + contentW);
@@ -368,18 +367,10 @@ void CADApp::renderKeyboardPopup()
             return ImGui::Button(text, ImVec2(w, keyH));
         };
 
-        if (m_keyboardShift)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Button, theme::kPressed);
-        }
-        if (actionButton(m_keyboardShift ? "CAPS" : "shift"))
-        {
+        ImGui::PushStyleColor(ImGuiCol_Button, m_keyboardShift ? theme::kPressed : theme::kControl);
+        if (actionButton(m_keyboardShift ? "Caps" : "Shift"))
             m_keyboardShift = !m_keyboardShift;
-        }
-        if (m_keyboardShift)
-        {
-            ImGui::PopStyleColor();
-        }
+        ImGui::PopStyleColor();
         if (actionButton("Clear"))
         {
             m_keyboardBuffer.clear();
@@ -389,7 +380,7 @@ void CADApp::renderKeyboardPopup()
             closeResult = 0;
         }
         theme::pushAccentButton();
-        if (actionButton("Apply Name"))
+        if (actionButton("Apply"))
         {
             // Save & Exit needs a real name; the plain rename keeps the old default fallback
             size_t first = m_keyboardBuffer.find_first_not_of(" \t");

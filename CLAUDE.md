@@ -50,7 +50,7 @@ MobileCAD/
 │   │   ├── CADAppInput.cpp    # onTouchEvent handlers and per-mode tap dispatch
 │   │   └── CADAppInternal.h   # LOG macros + shared declarations
 │   ├── scene/SceneTypes.h     # Scene object, params, history and session types
-│   ├── ui/                    # ImGui: UiWidgets, UiControls, UiStyle, PanelMain, PanelHelp, Popups, Overlays
+│   ├── ui/                    # ImGui: theme, widgets, Shell (bars, sheet), ModeBar, Tab*, PanelBim, PanelHelp, Popups, Overlays
 │   ├── rendering/
 │   │   ├── VulkanContext.h/cpp # VkInstance, VkDevice, VkSurfaceKHR, VkQueue, sync ring (2 frames)
 │   │   ├── Swapchain.h/cpp    # Swapchain management + D32_SFLOAT depth buffer & depth image view

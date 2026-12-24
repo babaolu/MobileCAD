@@ -90,7 +90,7 @@ void CADApp::renderModeBar(const ShellLayout& l)
                : m_measurePointCount == 1 ? "Tap the second point."
                                           : "Tap again to start a new measurement.";
         if (m_measurePointCount >= 2)
-            snprintf(live, sizeof(live), "%.3f m", (m_measurePtB - m_measurePtA).length());
+            snprintf(live, sizeof(live), "Distance: %.3f", (m_measurePtB - m_measurePtA).length());
         break;
     case ToolMode::PickFace:
         hint = "Tap a face of a part.";

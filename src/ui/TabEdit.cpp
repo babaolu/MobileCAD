@@ -265,7 +265,7 @@ void CADApp::renderMaterialPage(size_t selIdx)
     }
 
     float col[3] = {currentColor.x, currentColor.y, currentColor.z};
-    // Label above, editor across the full width (fits Compact / large UI sizes)
+    // Label above, editor across the full width (fits large UI sizes)
     ImGui::TextUnformatted(targetSurfaceId < 0 ? "Part colour" : "Face colour");
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::ColorEdit3("##color", col))

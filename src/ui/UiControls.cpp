@@ -261,7 +261,7 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
     ImGui::AlignTextToFramePadding();
     ImGui::Text("%s", label);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Reset"))
+    if (ImGui::Button("Reset", ImVec2(0.0f, touchTarget())))
     {
         pushUndoState();
         vec->x = resetVal;

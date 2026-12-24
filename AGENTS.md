@@ -119,7 +119,7 @@ src/
 ├── platform/
 │   ├── AndroidInsets.{h,cpp}                 # System-bar + cutout insets via JNI (retried until the view is attached)
 │   ├── FilePicker.{h,cpp}                    # "Open file...": document picker via java/com/mobilecad/MainActivity.java
-│   └── TouchRouter.{h,cpp}                   # Per-gesture touch ownership (ImGui menu vs 3D canvas), CANCEL/POINTER_UP
+│   └── TouchRouter.{h,cpp}                   # Per-gesture touch ownership (ImGui vs 3D canvas), CANCEL/POINTER_UP
 ├── app/
 │   ├── CADApp.h                              # CADApp class (all members)
 │   ├── CADApp.cpp                            # Core: ctor/dtor, init, cleanup, undo/redo history, session export/import, autosave
@@ -130,14 +130,23 @@ src/
 │   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
 ├── scene/
 │   ├── SceneTypes.h                          # PrimitiveParams, SceneObject, HistoryState, SessionState, ...
+│   ├── Floorplan.h                           # Plan outline, layer and door swing, shared by the overlay and DXF
 │   └── BimRules.{h,cpp}                      # BIM limits and opening placement, shared by the UI and rebuilds
 ├── ui/
-│   ├── UiWidgets.{h,cpp}                     # app::ui layout helpers (wrapping headers/checkboxes/combos/buttons)
+│   ├── UiTheme.h                             # Every UI colour by name, applied by applyUiScale()
+│   ├── UiIcons.h                             # Icons of assets/fonts/MaterialIcons-Regular.ttf (text labels without it)
+│   ├── UiWidgets.{h,cpp}                     # app::ui layout helpers (wrapping checkboxes/combos/buttons, button rows, sub-tabs)
 │   ├── UiControls.cpp                        # Steppers, numeric/int/Vec3 controls, numpad targets
-│   ├── UiStyle.cpp                           # ImGui init, font, dp scale, UI prefs, safe area, window clamp, drag-scroll
-│   ├── PanelMain.cpp                         # renderImGui + one function per menu section
-│   ├── PanelBim.cpp                          # BIM inspector (wall, door, window, stair, roof)
-│   ├── PanelHelp.cpp                         # Help & User Guide window
+│   ├── UiStyle.cpp                           # ImGui init, fonts, dp scale, UI prefs, safe area, window clamp, drag-scroll
+│   ├── Shell.cpp                             # renderImGui: top bar, view buttons, tab bar, sheet, BACK order, view shift
+│   ├── ModeBar.cpp                           # setMode() and the bar shown during sketch, wall chain, measure, choose a face
+│   ├── TabParts.cpp                          # Part list, selection, Subtract/Union
+│   ├── TabAdd.cpp                            # Shapes | Building | Sketch
+│   ├── TabEdit.cpp                           # Size | Position | Material of the selected part
+│   ├── TabView.cpp                           # Camera, measure, layers, VSync, UI size, statistics
+│   ├── TabFile.cpp                           # Name, save, open, export, scanner, Help, Exit
+│   ├── PanelBim.cpp                          # BIM inspector (wall, door, window, stair, roof), shown in Edit > Size
+│   ├── PanelHelp.cpp                         # Help
 │   ├── Popups.cpp                            # Numpad, file-name keyboard, exit flow
 │   └── Overlays.cpp                          # Compass, caliper and blueprint overlays
 ├── io/                                       # SceneSerializer (.mcad), ArchFormat (.mcadx), exporters, importer

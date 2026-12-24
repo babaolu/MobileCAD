@@ -13,22 +13,21 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 ## Now
 
-_Last updated: 2026-12-24 21:12 (Africa/Lagos)._
+_Last updated: 2026-12-24 (Africa/Lagos)._
 
-**Task H (speed, resize, safe loading, file picker) is finished,** commits `57378ba` to `bc937e0`; that code
-is on the phone. All device checks passed. The Vulkan validation layer isn't available on the phone or
-laptop. Evidence: `~/MobileCAD-shots/H/` on the laptop.
+**Task D2 (new interface) is built on branch `d2-ui`** and waits for the owner's word to merge. The four
+floorplan fixes that came with it are on main. When the owner says "merge": rebase `d2-ui` on main if
+needed, `git merge --ff-only d2-ui`, push, delete the branch, and move D2 to "Done".
+Evidence: `~/MobileCAD-shots/D2/` on the laptop.
 
-- `scripts/build_apk.sh` works in Termux (including `java/com/mobilecad/MainActivity.java` and in-place install). `release.yml` has not been run yet.
-- The launcher component is now `com.mobilecad/.MainActivity`.
+- The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
+  `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
+- `scripts/build_apk.sh` works in Termux. `release.yml` has not been run yet.
+- The launcher component is `com.mobilecad/.MainActivity`.
 
 ---
 
 ## Next tasks, in order
-
-### D2. More intuitive UI
-Toolbar for common actions; an inspector showing only the selected part's settings; a consistent theme;
-the tight "Close Guide" button in Help. Agree the layout with the owner before building.
 
 ### G. Release signing
 `.github/workflows/release.yml` generates a new key on every run, so releases can't update in place. Use
@@ -64,6 +63,12 @@ owner: clear the GitHub Actions billing lock and create the secret.
 - **Picked files are temporary copies.** They are never remembered as the project file, so Save asks first.
 - **File formats:** bump the version, append new fields, and keep every older version loading.
 - **UI lengths** go through `dp()` or text size, never raw pixels. Touch targets are at least 44 dp.
+- **One mode at a time.** Sketch, wall chain, measure and choose-a-face are one `ToolMode`; change it only
+  through `CADApp::setMode()`.
+- **The view shift never enters the GPU matrix or a file.** The shader derives lighting from clip
+  coordinates, so the viewport moves instead. Picking and overlays use `screenMatrix()`.
+- **Accent colour** only for the main action, the active tab and the selected row; danger only for Delete,
+  Discard and Exit.
 - **Numpad and control callbacks** resolve their target when applied. Never store pointers to locals or
   into `m_objects`.
 
@@ -76,11 +81,11 @@ owner: clear the GitHub Actions billing lock and create the secret.
   MobileCAD or its picker is in front before every tap or typed text, and clear text fields before typing.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
 - `build_laptop.sh` runs 2 compile jobs (`MOBILECAD_JOBS`): 8 ran the 7 GB laptop out of memory.
-- `wm size` tests shrink the saved menu window. Back up `files/imgui.ini` and restore it afterwards.
+- Exports replace an existing file of the same name in Download without asking. Check the project name first.
 - Never uninstall the app and never generate a new debug key: either one can cost the app's saved data.
 - Don't edit `external/`; it is fetched and pinned.
 - Hit-test ImGui windows with `NoMouseInputs`, not `NoInputs`: the latter includes the `NoNav` bits, which
-  is what made the "Open CAD Menu" button untappable.
+  once made a button untappable.
 - Every `ImGui::Begin` needs an `End`, whatever it returns. Popups render at the end of `renderImGui()`,
   not inside another window.
 - Run clang-format before `git add` and check its exit status separately.

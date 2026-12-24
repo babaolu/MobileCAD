@@ -77,7 +77,7 @@ class CADApp
     // Custom File Naming & Touch QWERTY Keyboard
     void setCustomFileName(const char* name);
     const char* getCustomFileName() const { return m_customFileName; }
-    // onDone(applied) runs when the popup closes: true after Apply Name, false on Cancel/BACK
+    // onDone(applied) runs when the popup closes: true after Apply, false on Cancel/BACK
     void openKeyboardPopup(std::function<void(bool applied)> onDone = nullptr);
 
     // Architectural BIM & Blueprint controls
@@ -515,6 +515,7 @@ class CADApp
     void renderNumpadPopup();
     void renderCompassGizmo();
     void renderHelpWindow();
+    void renderHelpText();
     // Explicit exit flow: ask to save or discard, then exit with a cleared session
     enum class ExitStep
     {
