@@ -66,11 +66,13 @@ static int32_t pointerIndexForId(const AInputEvent* event, int32_t pointerId)
     return -1;
 }
 
+// The touch was cancelled: move the pointer away before releasing the button, so the release does
+// not count as a tap on the widget under it. (A normal lift releases first, then moves away.)
 static void releaseImGuiPointer()
 {
     ImGuiIO& io = ImGui::GetIO();
-    io.AddMouseButtonEvent(0, false);
     io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    io.AddMouseButtonEvent(0, false);
 }
 
 // Feed one event of a canvas-owned gesture to CADApp. On POINTER_UP the lifting pointer is skipped,
@@ -126,7 +128,8 @@ static void forwardToImGui(AInputEvent* event, int32_t action, size_t actionInde
         {
             io.AddMousePosEvent(AMotionEvent_getX(event, actionIndex),
                                 AMotionEvent_getY(event, actionIndex));
-            releaseImGuiPointer();
+            io.AddMouseButtonEvent(0, false);
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             g_uiPointerId = -1;  // remaining fingers are ignored for the rest of this gesture
         }
         break;
