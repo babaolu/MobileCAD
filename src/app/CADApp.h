@@ -367,6 +367,7 @@ class CADApp
     int m_measurePointCount{0};
     utils::math::Vec3f m_measurePtA{0.0f, 0.0f, 0.0f};
     utils::math::Vec3f m_measurePtB{0.0f, 0.0f, 0.0f};
+    bool projectToScreen(const utils::math::Vec3f& world, ImVec2* screen) const;
     void renderCaliperOverlay();
 
     // 3D Surface picking & Per-surface material

@@ -26,43 +26,37 @@
 namespace app
 {
 
+// World point -> screen pixels, for every overlay drawn on the model. False when the point is
+// behind the camera. The projection matrix already points NDC +Y down.
+bool CADApp::projectToScreen(const utils::math::Vec3f& world, ImVec2* screen) const
+{
+    const float screenW = static_cast<float>(getSwapchainExtentW());
+    const float screenH = static_cast<float>(getSwapchainExtentH());
+    if (screenW <= 0.0f || screenH <= 0.0f)
+        return false;
+    const auto vp = m_camera.getViewProjectionMatrix(screenW / screenH);
+
+    const float w = vp(3, 0) * world.x + vp(3, 1) * world.y + vp(3, 2) * world.z + vp(3, 3);
+    if (w <= 0.001f)
+        return false;
+    const float x = vp(0, 0) * world.x + vp(0, 1) * world.y + vp(0, 2) * world.z + vp(0, 3);
+    const float y = vp(1, 0) * world.x + vp(1, 1) * world.y + vp(1, 2) * world.z + vp(1, 3);
+    screen->x = (x / w + 1.0f) * 0.5f * screenW;
+    screen->y = (y / w + 1.0f) * 0.5f * screenH;
+    return true;
+}
+
 void CADApp::renderCaliperOverlay()
 {
     if (m_measurePointCount < 1 || !m_swapchain)
         return;
-
-    float screenW = static_cast<float>(getSwapchainExtentW());
-    float screenH = static_cast<float>(getSwapchainExtentH());
-    if (screenW <= 0.0f || screenH <= 0.0f)
-        return;
-
-    float aspect = screenW / screenH;
-    auto vp = m_camera.getViewProjectionMatrix(aspect);
-
-    auto projectWorldToScreen = [&](const utils::math::Vec3f& worldPos,
-                                    ImVec2& outScreenPos) -> bool
-    {
-        float w = vp(3, 0) * worldPos.x + vp(3, 1) * worldPos.y + vp(3, 2) * worldPos.z + vp(3, 3);
-        if (w <= 0.001f)
-            return false;
-
-        float x = vp(0, 0) * worldPos.x + vp(0, 1) * worldPos.y + vp(0, 2) * worldPos.z + vp(0, 3);
-        float y = vp(1, 0) * worldPos.x + vp(1, 1) * worldPos.y + vp(1, 2) * worldPos.z + vp(1, 3);
-
-        float ndcX = x / w;
-        float ndcY = y / w;
-
-        outScreenPos.x = (ndcX + 1.0f) * 0.5f * screenW;
-        outScreenPos.y = (ndcY + 1.0f) * 0.5f * screenH;
-        return true;
-    };
 
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
     if (!drawList)
         return;
 
     ImVec2 screenA;
-    bool visA = projectWorldToScreen(m_measurePtA, screenA);
+    bool visA = projectToScreen(m_measurePtA, &screenA);
 
     if (visA)
     {
@@ -78,7 +72,7 @@ void CADApp::renderCaliperOverlay()
     if (m_measurePointCount >= 2)
     {
         ImVec2 screenB;
-        bool visB = projectWorldToScreen(m_measurePtB, screenB);
+        bool visB = projectToScreen(m_measurePtB, &screenB);
 
         if (visB)
         {
@@ -260,41 +254,19 @@ void CADApp::renderArchBlueprintOverlay()
     if (!drawList)
         return;
 
-    float screenW = static_cast<float>(getSwapchainExtentW());
-    float screenH = static_cast<float>(getSwapchainExtentH());
-    if (screenW <= 10.0f || screenH <= 10.0f)
-        return;
-
-    float aspect = screenW / screenH;
-    auto viewProj = m_camera.getViewProjectionMatrix(aspect);
-
-    auto projectToScreen = [&](const utils::math::Vec3f& worldPt) -> ImVec2
-    {
-        float x = viewProj(0, 0) * worldPt.x + viewProj(0, 1) * worldPt.y +
-                  viewProj(0, 2) * worldPt.z + viewProj(0, 3);
-        float y = viewProj(1, 0) * worldPt.x + viewProj(1, 1) * worldPt.y +
-                  viewProj(1, 2) * worldPt.z + viewProj(1, 3);
-        float w = viewProj(3, 0) * worldPt.x + viewProj(3, 1) * worldPt.y +
-                  viewProj(3, 2) * worldPt.z + viewProj(3, 3);
-        if (w <= 0.001f)
-            w = 0.001f;
-        float ndcX = x / w;
-        float ndcY = y / w;
-        float sx = (ndcX * 0.5f + 0.5f) * screenW;
-        float sy = (-ndcY * 0.5f + 0.5f) * screenH;
-        return ImVec2(sx, sy);
-    };
-
     // Draw active wall chain points and lines in yellow
     if (m_archWallDrawMode && m_wallChainPoints.size() > 0)
     {
         for (size_t i = 0; i < m_wallChainPoints.size(); ++i)
         {
-            ImVec2 scr = projectToScreen(m_wallChainPoints[i]);
+            ImVec2 scr;
+            if (!projectToScreen(m_wallChainPoints[i], &scr))
+                continue;
             drawList->AddCircleFilled(scr, 5.0f, IM_COL32(255, 220, 40, 255));
-            if (i + 1 < m_wallChainPoints.size())
+            ImVec2 nextScr;
+            if (i + 1 < m_wallChainPoints.size() &&
+                projectToScreen(m_wallChainPoints[i + 1], &nextScr))
             {
-                ImVec2 nextScr = projectToScreen(m_wallChainPoints[i + 1]);
                 drawList->AddLine(scr, nextScr, IM_COL32(255, 220, 40, 200), 2.0f);
             }
         }
@@ -323,10 +295,13 @@ void CADApp::renderArchBlueprintOverlay()
         utils::math::Vec3f c2 = model * utils::math::Vec3f{hw, 0.01f, ht};
         utils::math::Vec3f c3 = model * utils::math::Vec3f{-hw, 0.01f, ht};
 
-        ImVec2 s0 = projectToScreen(c0);
-        ImVec2 s1 = projectToScreen(c1);
-        ImVec2 s2 = projectToScreen(c2);
-        ImVec2 s3 = projectToScreen(c3);
+        ImVec2 s0;
+        ImVec2 s1;
+        ImVec2 s2;
+        ImVec2 s3;
+        if (!projectToScreen(c0, &s0) || !projectToScreen(c1, &s1) || !projectToScreen(c2, &s2) ||
+            !projectToScreen(c3, &s3))
+            continue;  // partly behind the camera
 
         ImU32 outlineColor = IM_COL32(230, 235, 245, 230);
         ImU32 fillColor = IM_COL32(80, 100, 130, 70);
@@ -359,8 +334,10 @@ void CADApp::renderArchBlueprintOverlay()
         // Centerline
         utils::math::Vec3f mLeft = model * utils::math::Vec3f{-hw, 0.01f, 0.0f};
         utils::math::Vec3f mRight = model * utils::math::Vec3f{hw, 0.01f, 0.0f};
-        ImVec2 smL = projectToScreen(mLeft);
-        ImVec2 smR = projectToScreen(mRight);
+        ImVec2 smL;
+        ImVec2 smR;
+        if (!projectToScreen(mLeft, &smL) || !projectToScreen(mRight, &smR))
+            continue;
         drawList->AddLine(smL, smR, IM_COL32(120, 190, 255, 180), dp(0.5f));
 
         // Dimension callout at center
@@ -393,7 +370,9 @@ void CADApp::renderArchBlueprintOverlay()
                 float rad = (static_cast<float>(a) / 16.0f) * 1.570796f;  // 0 to 90 deg
                 utils::math::Vec3f ptLocal = {hingeX + dw * std::sin(rad), 0.01f,
                                               dw * std::cos(rad)};
-                arcScreenPts.push_back(projectToScreen(model * ptLocal));
+                ImVec2 pt;
+                if (projectToScreen(model * ptLocal, &pt))
+                    arcScreenPts.push_back(pt);
             }
             drawList->AddPolyline(arcScreenPts.data(), static_cast<int>(arcScreenPts.size()),
                                   IM_COL32(255, 80, 80, 255), false, dp(0.7f));
@@ -407,9 +386,11 @@ void CADApp::renderArchBlueprintOverlay()
             const ImU32 glazCol = IM_COL32(120, 220, 255, 255);
             auto line = [&](float ax, float az, float bx, float bz)
             {
-                drawList->AddLine(projectToScreen(model * utils::math::Vec3f{ax, 0.01f, az}),
-                                  projectToScreen(model * utils::math::Vec3f{bx, 0.01f, bz}),
-                                  glazCol, dp(0.7f));
+                ImVec2 a;
+                ImVec2 b;
+                if (projectToScreen(model * utils::math::Vec3f{ax, 0.01f, az}, &a) &&
+                    projectToScreen(model * utils::math::Vec3f{bx, 0.01f, bz}, &b))
+                    drawList->AddLine(a, b, glazCol, dp(0.7f));
             };
             line(x0, -ht, x0, ht);
             line(x1, -ht, x1, ht);
