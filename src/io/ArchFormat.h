@@ -275,6 +275,12 @@ class ArchFormat
         // Write Payload
         file.write(payloadBytes.data(), payloadSize);
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                                "ArchFormat: Write error while saving %s", filepath.c_str());
+            return false;
+        }
 
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "ArchFormat: Successfully saved %s (CRC32: 0x%08X, %llu bytes)",

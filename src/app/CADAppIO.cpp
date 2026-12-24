@@ -26,6 +26,31 @@
 namespace app
 {
 
+// Write a project file without ever touching the existing one until the new one is complete:
+// write(<path>.tmp), then rename over path. On any failure the old file stays and the .tmp is
+// removed.
+static bool writeProjectFile(const std::string& path,
+                             const std::function<bool(const std::string&)>& write)
+{
+    const std::string tmpPath = path + ".tmp";
+    try
+    {
+        if (write(tmpPath))
+        {
+            if (std::rename(tmpPath.c_str(), path.c_str()) == 0)
+                return true;
+            LOGE("Save: rename %s -> %s failed: %s", tmpPath.c_str(), path.c_str(),
+                 strerror(errno));
+        }
+    }
+    catch (const std::exception& e)
+    {
+        LOGE("Save: writing %s failed: %s", tmpPath.c_str(), e.what());
+    }
+    std::remove(tmpPath.c_str());
+    return false;
+}
+
 bool CADApp::exportSTL()
 {
     if (m_objects.empty())
@@ -297,8 +322,9 @@ bool CADApp::saveWorkspace()
     const std::string internalPath =
         std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcad";
 
-    std::remove(downloadPath.c_str());
-    bool ok = io::SceneSerializer::saveWorkspace(downloadPath, m_objects);
+    auto write = [this](const std::string& path)
+    { return io::SceneSerializer::saveWorkspace(path, m_objects); };
+    bool ok = writeProjectFile(downloadPath, write);
     if (ok)
     {
         char buf[256];
@@ -312,8 +338,7 @@ bool CADApp::saveWorkspace()
     LOGI("Primary save to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
          internalPath.c_str());
 
-    std::remove(internalPath.c_str());
-    ok = io::SceneSerializer::saveWorkspace(internalPath, m_objects);
+    ok = writeProjectFile(internalPath, write);
     if (ok)
     {
         char buf[256];
@@ -415,9 +440,12 @@ bool CADApp::saveMCADX()
     const std::string internalPath =
         std::string("/data/data/com.mobilecad/files/") + m_customFileName + ".mcadx";
 
-    std::remove(downloadPath.c_str());
-    bool ok = io::ArchFormat::saveMCADX(downloadPath, m_objects, m_customFileName, "MobileCAD User",
-                                        m_camera);
+    auto write = [this](const std::string& path)
+    {
+        return io::ArchFormat::saveMCADX(path, m_objects, m_customFileName, "MobileCAD User",
+                                         m_camera);
+    };
+    bool ok = writeProjectFile(downloadPath, write);
     if (ok)
     {
         char buf[256];
@@ -432,9 +460,7 @@ bool CADApp::saveMCADX()
     LOGI("Primary save to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
          internalPath.c_str());
 
-    std::remove(internalPath.c_str());
-    ok = io::ArchFormat::saveMCADX(internalPath, m_objects, m_customFileName, "MobileCAD User",
-                                   m_camera);
+    ok = writeProjectFile(internalPath, write);
     if (ok)
     {
         char buf[256];
