@@ -34,6 +34,7 @@ SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& currentC
     switch (preset)
     {
     case 0:  // Default (Multi-Face / Vertex Colors)
+        mat.color = SceneObject().materialColor;
         mat.metallic = 0.15f;
         mat.roughness = 0.50f;
         break;
@@ -185,6 +186,13 @@ void CADApp::reportBimAdjustment(const SceneObject& obj, const std::vector<std::
     m_bimAdjustNote = msg;
     m_bimAdjustTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
     LOGI("bim: %s (%s)", msg.c_str(), obj.name.c_str());
+}
+
+// True if v lies on a surface set to "Default (Multi-Face)", which keeps the geometry's own colour
+static bool hasDefaultSurface(const SceneObject& obj, const rendering::Vertex& v)
+{
+    const size_t sid = static_cast<size_t>(std::round(v.pbr[2]));
+    return sid < obj.surfaceMaterials.size() && obj.surfaceMaterials[sid].preset == 0;
 }
 
 void CADApp::rebuildObjectGeometry(size_t index)
@@ -361,6 +369,12 @@ void CADApp::rebuildObjectGeometry(size_t index)
         else
         {
             data = {obj.cpuVertices, obj.cpuIndices};
+            // These still carry earlier paint: put the default colour under "Default" surfaces
+            for (auto& v : data.first)
+            {
+                if (hasDefaultSurface(obj, v))
+                    std::copy_n(geometry::Primitives::kDefaultMeshColor, 3, v.color);
+            }
         }
     }
 
@@ -380,6 +394,8 @@ void CADApp::rebuildObjectGeometry(size_t index)
             SurfaceMaterial sm = getPresetMaterial(obj.materialPreset, obj.materialColor);
             for (auto& v : data.first)
             {
+                if (hasDefaultSurface(obj, v))
+                    continue;
                 v.color[0] = sm.color.x;
                 v.color[1] = sm.color.y;
                 v.color[2] = sm.color.z;
@@ -388,23 +404,24 @@ void CADApp::rebuildObjectGeometry(size_t index)
             }
         }
 
-        for (size_t sid = 0; sid < obj.surfaceMaterials.size(); ++sid)
+        for (auto& v : data.first)
         {
-            const auto& sm = obj.surfaceMaterials[sid];
-            if (sm.preset > 0)
+            const size_t sid = static_cast<size_t>(std::round(v.pbr[2]));
+            if (sid >= obj.surfaceMaterials.size())
+                continue;
+            auto& sm = obj.surfaceMaterials[sid];
+            if (sm.preset == 0)
             {
-                for (auto& v : data.first)
-                {
-                    if (static_cast<int>(std::round(v.pbr[2])) == static_cast<int>(sid))
-                    {
-                        v.color[0] = sm.color.x;
-                        v.color[1] = sm.color.y;
-                        v.color[2] = sm.color.z;
-                        v.pbr[0] = sm.metallic;
-                        v.pbr[1] = sm.roughness;
-                    }
-                }
+                sm.color = {v.color[0], v.color[1], v.color[2]};  // what the panel shows
             }
+            else
+            {
+                v.color[0] = sm.color.x;
+                v.color[1] = sm.color.y;
+                v.color[2] = sm.color.z;
+            }
+            v.pbr[0] = sm.metallic;
+            v.pbr[1] = sm.roughness;
         }
     }
 
@@ -489,21 +506,6 @@ void CADApp::applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const S
         auto physDevice = m_vkContext->getPhysicalDevice();
         obj.solidMesh = std::make_unique<rendering::MeshBuffer>(device, physDevice, obj.cpuVertices,
                                                                 obj.cpuIndices);
-    }
-}
-
-// rebuildObjectGeometry() keeps obj.surfaceMaterials but only re-applies those with a preset > 0;
-// preset 0 entries (default colour, custom metallic/roughness) need the applySurfaceMaterial() path
-void CADApp::applyPresetZeroSurfaces(SceneObject& obj)
-{
-    obj.ensureSurfaceMaterials();
-    for (size_t sid = 0; sid < obj.surfaceMaterials.size(); ++sid)
-    {
-        if (obj.surfaceMaterials[sid].preset == 0)
-        {
-            const SurfaceMaterial sm = obj.surfaceMaterials[sid];
-            applySurfaceMaterial(obj, static_cast<int>(sid), sm);
-        }
     }
 }
 

@@ -348,7 +348,6 @@ void CADApp::renderSceneAssemblySection()
                 m_objects.push_back(std::move(dup));
                 m_selectedIndex = static_cast<int>(m_objects.size() - 1);
                 rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
-                applyPresetZeroSurfaces(m_objects.back());
             }
         }
         sameLineOrWrap(buttonWidth("Delete"));
@@ -678,9 +677,11 @@ void CADApp::renderSelectedPartSection()
                 const char* csgItems[] = {"Solid Primitive", "Subtract (Drill Hole)",
                                           "Union (Boss Hub)", "Intersect (Box ^ Sphere)",
                                           "Hollow Cylinder Pipe"};
-                if (fittedCombo("CSG Op", &obj.params.csgMode, csgItems, IM_ARRAYSIZE(csgItems)))
+                int csgMode = obj.params.csgMode;
+                if (fittedCombo("CSG Op", &csgMode, csgItems, IM_ARRAYSIZE(csgItems)))
                 {
-                    pushUndoState();
+                    pushUndoState();  // before the change, so that undo restores the old choice
+                    obj.params.csgMode = csgMode;
                     changed = true;
                 }
 
@@ -877,6 +878,8 @@ void CADApp::renderSelectedPartSection()
                 pushUndoState();
                 SurfaceMaterial sm = getPresetMaterial(currentPreset, currentColor);
                 applySurfaceMaterial(obj, targetSurfaceId, sm);
+                if (sm.preset == 0)  // the face colours come from the geometry
+                    rebuildObjectGeometry(selIdx);
             }
 
             float col[3] = {currentColor.x, currentColor.y, currentColor.z};

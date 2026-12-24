@@ -270,6 +270,8 @@ class Primitives
         return {std::move(vertices), std::move(indices)};
     }
 
+    static constexpr float kDefaultMeshColor[3] = {0.35f, 0.65f, 0.95f};  // Anodized CAD Blue
+
     // Convert Manifold solid to MeshData with outward normals, crease splitting, and surface
     // clustering
     static MeshData fromManifold(const manifold::Manifold& m, const float defaultColor[3] = nullptr)
@@ -280,8 +282,7 @@ class Primitives
         if (m.IsEmpty())
             return {std::move(vertices), std::move(indices)};
 
-        const float defCol[3] = {0.35f, 0.65f, 0.95f};  // Anodized CAD Blue
-        const float* col = defaultColor ? defaultColor : defCol;
+        const float* col = defaultColor ? defaultColor : kDefaultMeshColor;
 
         manifold::MeshGL gl = m.GetMeshGL();
         size_t numTriVerts = gl.triVerts.size();

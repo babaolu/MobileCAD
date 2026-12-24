@@ -408,7 +408,6 @@ void CADApp::replaceScene(std::vector<SceneObject> objects)
             if (normalizeLegacyBim(m_objects[i]))
                 LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
             rebuildObjectGeometry(i);
-            applyPresetZeroSurfaces(m_objects[i]);
         }
     }
     catch (...)
