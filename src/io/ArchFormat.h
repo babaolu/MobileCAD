@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "rendering/MeshBuffer.h"
+#include "scene/Floorplan.h"
 #include "utils/math/Mat4.h"
 #include "utils/math/Vec3.h"
 
@@ -722,26 +723,25 @@ class ArchFormat
             writeLine("A-WALL", cWorld[2], cWorld[3]);
             writeLine("A-WALL", cWorld[3], cWorld[0]);
 
-            // If Door: Add door swing arc and opening
-            if (obj.name.find("Door") != std::string::npos || layer == "A-DOOR")
+            // Door leaf and swing arc, on the side the leaf mesh opens to
+            if (obj.primitiveType == app::PrimitiveType::ArchDoor && app::isEditableBim(obj))
             {
-                float dw = obj.params.doorWidth > 0.1f ? obj.params.doorWidth : 0.90f;
-                // hinge at the left jamb of the opening, which sits at doorOffset
-                const float hingeX = obj.params.doorOffset - dw * 0.5f;
-                utils::math::Vec3f hingeLocal{hingeX, 0.0f, 0.0f};
-                utils::math::Vec3f tipLocal{hingeX, 0.0f, dw};
-                auto hingeWorld = model * hingeLocal;
-                auto tipWorld = model * tipLocal;
-                writeLine("A-DOOR", hingeWorld, tipWorld);
+                const app::DoorSwing swing = app::doorSwing(obj.params);
+                const auto hingeWorld = model * utils::math::Vec3f{swing.hingeX, 0.0f, 0.0f};
+                writeLine("A-DOOR", hingeWorld, model * swing.tip(swing.angle));
 
-                // Add DXF ARC entity for door swing
-                file << "0\nARC\n";
-                file << "8\nA-DOOR\n";
-                writePoint(0, {hingeWorld.x, 0.0f, hingeWorld.z});
-                file << "40\n" << dw << "\n";
-                float baseAngleDeg = obj.rotationDeg.y;
-                file << "50\n" << baseAngleDeg << "\n";
-                file << "51\n" << (baseAngleDeg + 90.0f) << "\n";
+                constexpr float radToDeg = 180.0f / 3.14159265358979323846f;
+                const float openDeg = swing.angle * radToDeg;
+                if (openDeg > 0.5f)  // equal start and end angles would mean a full circle
+                {
+                    const float baseAngleDeg = obj.rotationDeg.y;
+                    file << "0\nARC\n";
+                    file << "8\nA-DOOR\n";
+                    writePoint(0, {hingeWorld.x, 0.0f, hingeWorld.z});
+                    file << "40\n" << swing.width * obj.scale.x << "\n";
+                    file << "50\n" << baseAngleDeg << "\n";
+                    file << "51\n" << (baseAngleDeg + openDeg) << "\n";
+                }
             }
 
             // If Window: jambs across the wall and a glazing line, at windowOffset

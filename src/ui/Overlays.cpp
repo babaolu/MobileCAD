@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "scene/Floorplan.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -359,23 +360,31 @@ void CADApp::renderArchBlueprintOverlay()
                               IM_COL32(90, 240, 140, 255), dimStr);
         }
 
-        // Door Swing Arc for ArchDoor, hinged at the left jamb of the (offset) opening
-        if (obj.primitiveType == PrimitiveType::ArchDoor)
+        // Door leaf and swing arc, on the side the leaf mesh opens to
+        if (obj.primitiveType == PrimitiveType::ArchDoor && isEditableBim(obj))
         {
-            float dw = obj.params.doorWidth > 0.1f ? obj.params.doorWidth : 0.90f;
-            const float hingeX = obj.params.doorOffset - dw * 0.5f;
+            const DoorSwing swing = doorSwing(obj.params);
+            auto lifted = [&](utils::math::Vec3f p)
+            {
+                p.y = 0.01f;
+                return model * p;
+            };
             std::vector<ImVec2> arcScreenPts;
             for (int a = 0; a <= 16; ++a)
             {
-                float rad = (static_cast<float>(a) / 16.0f) * 1.570796f;  // 0 to 90 deg
-                utils::math::Vec3f ptLocal = {hingeX + dw * std::sin(rad), 0.01f,
-                                              dw * std::cos(rad)};
                 ImVec2 pt;
-                if (projectToScreen(model * ptLocal, &pt))
+                if (projectToScreen(lifted(swing.tip(swing.angle * static_cast<float>(a) / 16.0f)),
+                                    &pt))
                     arcScreenPts.push_back(pt);
             }
+            const ImU32 swingCol = IM_COL32(255, 80, 80, 255);
             drawList->AddPolyline(arcScreenPts.data(), static_cast<int>(arcScreenPts.size()),
-                                  IM_COL32(255, 80, 80, 255), false, dp(0.7f));
+                                  swingCol, false, dp(0.7f));
+            ImVec2 hinge;
+            ImVec2 tip;
+            if (projectToScreen(lifted({swing.hingeX, 0.0f, 0.0f}), &hinge) &&
+                projectToScreen(lifted(swing.tip(swing.angle)), &tip))
+                drawList->AddLine(hinge, tip, swingCol, dp(1.0f));
         }
 
         // Window symbol for ArchWindow: jambs across the wall and a glazing line, at the offset
