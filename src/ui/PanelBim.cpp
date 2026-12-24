@@ -65,7 +65,8 @@ void CADApp::renderBimInspector(int objIndex)
     };
     auto centreButton = [&](float PrimitiveParams::*offset)
     {
-        if (ImGui::SmallButton("Centre opening") && m_objects[idx].params.*offset != 0.0f)
+        if (ImGui::Button("Centre opening", ImVec2(0.0f, touchTarget())) &&
+            m_objects[idx].params.*offset != 0.0f)
         {
             pushUndoState();
             m_objects[idx].params.*offset = 0.0f;
