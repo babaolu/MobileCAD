@@ -281,20 +281,13 @@ void CADApp::renderArchBlueprintOverlay()
 
         auto model = obj.getModelMatrix();
 
-        float len = obj.params.wallLength;
-        float thick = obj.params.wallThickness;
-        if (len <= 0.01f)
-            len = obj.params.width;
-        if (thick <= 0.01f)
-            thick = obj.params.depth;
+        const Footprint fp = partFootprint(obj);
+        const float y = fp.y + 0.01f;
 
-        float hw = len * 0.5f;
-        float ht = thick * 0.5f;
-
-        utils::math::Vec3f c0 = model * utils::math::Vec3f{-hw, 0.01f, -ht};
-        utils::math::Vec3f c1 = model * utils::math::Vec3f{hw, 0.01f, -ht};
-        utils::math::Vec3f c2 = model * utils::math::Vec3f{hw, 0.01f, ht};
-        utils::math::Vec3f c3 = model * utils::math::Vec3f{-hw, 0.01f, ht};
+        utils::math::Vec3f c0 = model * utils::math::Vec3f{fp.x0, y, fp.z0};
+        utils::math::Vec3f c1 = model * utils::math::Vec3f{fp.x1, y, fp.z0};
+        utils::math::Vec3f c2 = model * utils::math::Vec3f{fp.x1, y, fp.z1};
+        utils::math::Vec3f c3 = model * utils::math::Vec3f{fp.x0, y, fp.z1};
 
         ImVec2 s0;
         ImVec2 s1;
@@ -333,8 +326,9 @@ void CADApp::renderArchBlueprintOverlay()
         drawList->AddQuad(s0, s1, s2, s3, outlineColor, dp(0.7f));
 
         // Centerline
-        utils::math::Vec3f mLeft = model * utils::math::Vec3f{-hw, 0.01f, 0.0f};
-        utils::math::Vec3f mRight = model * utils::math::Vec3f{hw, 0.01f, 0.0f};
+        const float midZ = (fp.z0 + fp.z1) * 0.5f;
+        utils::math::Vec3f mLeft = model * utils::math::Vec3f{fp.x0, y, midZ};
+        utils::math::Vec3f mRight = model * utils::math::Vec3f{fp.x1, y, midZ};
         ImVec2 smL;
         ImVec2 smR;
         if (!projectToScreen(mLeft, &smL) || !projectToScreen(mRight, &smR))
@@ -342,11 +336,11 @@ void CADApp::renderArchBlueprintOverlay()
         drawList->AddLine(smL, smR, IM_COL32(120, 190, 255, 180), dp(0.5f));
 
         // Dimension callout at center
-        if (len >= 0.40f)
+        if ((fp.x1 - fp.x0) * obj.scale.x >= 0.40f)
         {
             ImVec2 smMid = ImVec2((smL.x + smR.x) * 0.5f, (smL.y + smR.y) * 0.5f);
-            char dimStr[32];
-            snprintf(dimStr, sizeof(dimStr), "%.2f m", len);
+            const std::string dimText = footprintLabel(fp, obj);
+            const char* dimStr = dimText.c_str();
 
             // Label box sized from the text
             const ImVec2 dimSize = ImGui::CalcTextSize(dimStr);
@@ -361,7 +355,7 @@ void CADApp::renderArchBlueprintOverlay()
         }
 
         // Door leaf and swing arc, on the side the leaf mesh opens to
-        if (obj.primitiveType == PrimitiveType::ArchDoor && isEditableBim(obj))
+        if (fp.wall && obj.primitiveType == PrimitiveType::ArchDoor)
         {
             const DoorSwing swing = doorSwing(obj.params);
             auto lifted = [&](utils::math::Vec3f p)
@@ -388,8 +382,9 @@ void CADApp::renderArchBlueprintOverlay()
         }
 
         // Window symbol for ArchWindow: jambs across the wall and a glazing line, at the offset
-        if (obj.primitiveType == PrimitiveType::ArchWindow)
+        if (fp.wall && obj.primitiveType == PrimitiveType::ArchWindow)
         {
+            const float ht = fp.z1;
             const float x0 = obj.params.windowOffset - obj.params.windowWidth * 0.5f;
             const float x1 = obj.params.windowOffset + obj.params.windowWidth * 0.5f;
             const ImU32 glazCol = IM_COL32(120, 220, 255, 255);
@@ -407,16 +402,7 @@ void CADApp::renderArchBlueprintOverlay()
         }
 
         // Layer Badge
-        const char* layerBadge = "A-WALL";
-        if (obj.primitiveType == PrimitiveType::ArchDoor)
-            layerBadge = "A-DOOR";
-        else if (obj.primitiveType == PrimitiveType::ArchWindow)
-            layerBadge = "A-WIND";
-        else if (obj.primitiveType == PrimitiveType::ArchStair)
-            layerBadge = "A-STAIR";
-        else if (obj.primitiveType == PrimitiveType::ArchRoof)
-            layerBadge = "A-ROOF";
-
+        const char* layerBadge = fp.layer;
         const ImVec2 badgeSize = ImGui::CalcTextSize(layerBadge);
         const float badgePad = dp(1.0f);
         drawList->AddRectFilled(ImVec2(s0.x - badgePad, s0.y - badgeSize.y - badgePad * 2.0f),

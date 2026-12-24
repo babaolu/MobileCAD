@@ -653,8 +653,8 @@ class ArchFormat
 
             auto model = obj.getModelMatrix();
 
-            // Layer assignment based on primitive type / bimLayer
-            std::string layer = obj.params.bimLayer.empty() ? "3D-MESH" : obj.params.bimLayer;
+            const app::Footprint fp = app::partFootprint(obj);
+            const char* layer = fp.layer;
 
             // A. Write 3D Mesh as 3DFACE entities
             for (size_t i = 0; i + 2 < obj.cpuIndices.size(); i += 3)
@@ -687,20 +687,10 @@ class ArchFormat
             }
 
             // B. 2D Architectural Floorplan Projections at Ground Plane Y = 0
-            // For wall-like primitives (ArchWall, ArchDoor, ArchWindow) or Box
-            float w = obj.params.wallLength;
-            float t = obj.params.wallThickness;
-            if (w <= 0.01f)
-                w = obj.params.width;
-            if (t <= 0.01f)
-                t = obj.params.depth;
-
-            // Compute 4 footprint corners in world X-Z space (at Y = 0)
-            float hw = w * 0.5f;
-            float ht = t * 0.5f;
-
-            utils::math::Vec3f cLocal[4] = {
-                {-hw, 0.0f, -ht}, {hw, 0.0f, -ht}, {hw, 0.0f, ht}, {-hw, 0.0f, ht}};
+            utils::math::Vec3f cLocal[4] = {{fp.x0, fp.y, fp.z0},
+                                            {fp.x1, fp.y, fp.z0},
+                                            {fp.x1, fp.y, fp.z1},
+                                            {fp.x0, fp.y, fp.z1}};
             utils::math::Vec3f cWorld[4];
             for (int k = 0; k < 4; ++k)
             {
@@ -717,14 +707,15 @@ class ArchFormat
                 totalLines++;
             };
 
-            // Wall footprint perimeter
-            writeLine("A-WALL", cWorld[0], cWorld[1]);
-            writeLine("A-WALL", cWorld[1], cWorld[2]);
-            writeLine("A-WALL", cWorld[2], cWorld[3]);
-            writeLine("A-WALL", cWorld[3], cWorld[0]);
+            // Footprint perimeter: walls with an opening are still walls
+            const char* outline = fp.wall ? "A-WALL" : layer;
+            writeLine(outline, cWorld[0], cWorld[1]);
+            writeLine(outline, cWorld[1], cWorld[2]);
+            writeLine(outline, cWorld[2], cWorld[3]);
+            writeLine(outline, cWorld[3], cWorld[0]);
 
             // Door leaf and swing arc, on the side the leaf mesh opens to
-            if (obj.primitiveType == app::PrimitiveType::ArchDoor && app::isEditableBim(obj))
+            if (fp.wall && obj.primitiveType == app::PrimitiveType::ArchDoor)
             {
                 const app::DoorSwing swing = app::doorSwing(obj.params);
                 const auto hingeWorld = model * utils::math::Vec3f{swing.hingeX, 0.0f, 0.0f};
@@ -745,8 +736,9 @@ class ArchFormat
             }
 
             // If Window: jambs across the wall and a glazing line, at windowOffset
-            if (obj.primitiveType == decltype(obj.primitiveType)::ArchWindow)
+            if (fp.wall && obj.primitiveType == app::PrimitiveType::ArchWindow)
             {
+                const float ht = fp.z1;
                 const float x0 = obj.params.windowOffset - obj.params.windowWidth * 0.5f;
                 const float x1 = obj.params.windowOffset + obj.params.windowWidth * 0.5f;
                 writeLine("A-WIND", model * utils::math::Vec3f{x0, 0.0f, -ht},
@@ -757,12 +749,11 @@ class ArchFormat
                           model * utils::math::Vec3f{x1, 0.0f, 0.0f});
             }
 
-            // Dimension callout at wall centerline
-            if (w >= 0.5f)
+            // Dimension callout at the centre
+            if ((fp.x1 - fp.x0) * obj.scale.x >= 0.5f)
             {
                 utils::math::Vec3f midWorld = (cWorld[0] + cWorld[2]) * 0.5f;
-                char dimText[64];
-                snprintf(dimText, sizeof(dimText), "%.2f m", w);
+                const std::string dimText = app::footprintLabel(fp, obj);
 
                 file << "0\nTEXT\n";
                 file << "8\nA-DIMS\n";
