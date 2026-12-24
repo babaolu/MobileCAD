@@ -632,6 +632,15 @@ class ArchFormat
         file << "0\nSECTION\n";
         file << "2\nENTITIES\n";
 
+        // World is Y-up and DXF is Z-up: X = x, Y = -z, Z = y is a rotation, so nothing is
+        // mirrored. `n` picks the group codes: 10/20/30 for 0, 11/21/31 for 1, ...
+        auto writePoint = [&file](int n, const utils::math::Vec3f& p)
+        {
+            file << (10 + n) << "\n" << p.x << "\n";
+            file << (20 + n) << "\n" << -p.z << "\n";
+            file << (30 + n) << "\n" << p.y << "\n";
+        };
+
         size_t totalFaces = 0;
         size_t totalLines = 0;
 
@@ -669,10 +678,10 @@ class ArchFormat
 
                 file << "0\n3DFACE\n";
                 file << "8\n" << layer << "\n";
-                file << "10\n" << p0.x << "\n20\n" << p0.z << "\n30\n" << p0.y << "\n";
-                file << "11\n" << p1.x << "\n21\n" << p1.z << "\n31\n" << p1.y << "\n";
-                file << "12\n" << p2.x << "\n22\n" << p2.z << "\n32\n" << p2.y << "\n";
-                file << "13\n" << p2.x << "\n23\n" << p2.z << "\n33\n" << p2.y << "\n";
+                writePoint(0, p0);
+                writePoint(1, p1);
+                writePoint(2, p2);
+                writePoint(3, p2);
                 totalFaces++;
             }
 
@@ -702,8 +711,8 @@ class ArchFormat
             {
                 file << "0\nLINE\n";
                 file << "8\n" << lName << "\n";
-                file << "10\n" << a.x << "\n20\n" << a.z << "\n30\n0.0\n";
-                file << "11\n" << b.x << "\n21\n" << b.z << "\n31\n0.0\n";
+                writePoint(0, {a.x, 0.0f, a.z});
+                writePoint(1, {b.x, 0.0f, b.z});
                 totalLines++;
             };
 
@@ -728,9 +737,9 @@ class ArchFormat
                 // Add DXF ARC entity for door swing
                 file << "0\nARC\n";
                 file << "8\nA-DOOR\n";
-                file << "10\n" << hingeWorld.x << "\n20\n" << hingeWorld.z << "\n30\n0.0\n";
+                writePoint(0, {hingeWorld.x, 0.0f, hingeWorld.z});
                 file << "40\n" << dw << "\n";
-                float baseAngleDeg = -obj.rotationDeg.y;
+                float baseAngleDeg = obj.rotationDeg.y;
                 file << "50\n" << baseAngleDeg << "\n";
                 file << "51\n" << (baseAngleDeg + 90.0f) << "\n";
             }
@@ -757,8 +766,8 @@ class ArchFormat
 
                 file << "0\nTEXT\n";
                 file << "8\nA-DIMS\n";
-                file << "10\n" << midWorld.x << "\n20\n" << (midWorld.z + 0.15f) << "\n30\n0.0\n";
-                file << "40\n0.22\n";  // text height
+                writePoint(0, {midWorld.x, 0.0f, midWorld.z - 0.15f});  // just above the centre
+                file << "40\n0.22\n";                                   // text height
                 file << "1\n" << dimText << "\n";
             }
         }
