@@ -371,6 +371,8 @@ class CADApp
 
     // Cleanup
     void cleanupSwapchain();
+    void recreateSwapchain();  // waits for the device; also rebuilds the framebuffers
+    void matchSurfaceSize();   // recreates the swapchain if the surface size has changed
 
     // UI & Rendering
     void renderImGui();

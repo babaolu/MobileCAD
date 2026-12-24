@@ -340,16 +340,38 @@ void CADApp::onWindowResized(ANativeWindow* /*window*/, int32_t width, int32_t h
 
     m_vkContext->setDimensions(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
 
-    auto device = m_vkContext->getDevice();
-    vkDeviceWaitIdle(device);
+    recreateSwapchain();
 
+    LOGI("onWindowResized: rebuild complete  swap=%dx%d", getSwapchainExtentW(),
+         getSwapchainExtentH());
+}
+
+void CADApp::recreateSwapchain()
+{
+    vkDeviceWaitIdle(m_vkContext->getDevice());
     cleanupSwapchain();
     m_swapchain.reset();
     initSwapchain();
     initFramebuffers();
+}
 
-    LOGI("onWindowResized: rebuild complete  swap=%dx%d", getSwapchainExtentW(),
-         getSwapchainExtentH());
+// onWindowResized() can run before the surface reports its new size, and nothing else would then
+// notice that the swapchain has the wrong one
+void CADApp::matchSurfaceSize()
+{
+    VkSurfaceCapabilitiesKHR caps{};
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_vkContext->getPhysicalDevice(),
+                                                  m_vkContext->getSurface(), &caps) != VK_SUCCESS)
+        return;
+    const VkExtent2D now = caps.currentExtent;
+    const VkExtent2D had = m_swapchain->getExtent();
+    if (now.width == 0 || now.height == 0 || now.width == UINT32_MAX || now.height == UINT32_MAX ||
+        (now.width == had.width && now.height == had.height))
+        return;
+    LOGI("surface is %ux%u but the swapchain is %ux%u, recreating", now.width, now.height,
+         had.width, had.height);
+    m_vkContext->setDimensions(now.width, now.height);
+    recreateSwapchain();
 }
 
 bool CADApp::drawFrame()
@@ -368,15 +390,13 @@ bool CADApp::drawFrame()
 
     auto device = m_vkContext->getDevice();
 
+    matchSurfaceSize();
+
     if (m_vsyncChanged)
     {
         LOGI("VSync mode changed to %s — recreating swapchain",
              m_vsync ? "120Hz FIFO" : "Uncapped Mailbox");
-        vkDeviceWaitIdle(device);
-        cleanupSwapchain();
-        m_swapchain.reset();
-        initSwapchain();
-        initFramebuffers();
+        recreateSwapchain();
         m_vsyncChanged = false;
     }
 
@@ -398,11 +418,7 @@ bool CADApp::drawFrame()
     if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         LOGI("swapchain out of date on acquire, recreating");
-        vkDeviceWaitIdle(device);
-        cleanupSwapchain();
-        m_swapchain.reset();
-        initSwapchain();
-        initFramebuffers();
+        recreateSwapchain();
         return true;  // swapchain recreated; caller will continue on next frame
     }
     else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
@@ -486,11 +502,7 @@ bool CADApp::drawFrame()
         if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
         {
             LOGI("swapchain out of date on present, recreating (image=%u)", imageIndex);
-            vkDeviceWaitIdle(device);
-            cleanupSwapchain();
-            m_swapchain.reset();
-            initSwapchain();
-            initFramebuffers();
+            recreateSwapchain();
             return true;  // caller continues to next drawFrame
         }
         else if (result != VK_SUCCESS)
