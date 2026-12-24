@@ -10,6 +10,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Compiler warnings
 add_compile_options(-Wall -Wextra -Wpedantic)
 
+# Debug builds are still optimised: geometry rebuilds (ours and Manifold's, added below) run on every
+# edit step and are several times slower at -O0. Symbols (-g) and asserts stay on.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_compile_options(-O2)
+endif()
+
 # ----------------------------------------------------------------------
 # NDK paths from toolchain or environment
 # ----------------------------------------------------------------------

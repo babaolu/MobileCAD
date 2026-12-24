@@ -11,6 +11,7 @@
 #   ANDROID_JAR         [newest $ANDROID_HOME/platforms/*/android.jar]
 #   MOBILECAD_KEYSTORE  [<repo>/debug.keystore] — never generated here (see AGENTS.md "Signing")
 #   BUILD_TYPE          [Debug]
+#   MOBILECAD_JOBS      [2] parallel compile jobs (8 ran a 7 GB laptop out of memory)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +23,7 @@ for arg in "$@"; do
     case "${arg}" in
     --install) INSTALL=1 ;;
     -h | --help)
-        sed -n '2,15p' "$0"
+        sed -n '2,14p' "$0"
         exit 0
         ;;
     *)
@@ -80,7 +81,7 @@ if [ ! -f build/build.ninja ]; then
         -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
         -G Ninja
 fi
-ninja -C build
+ninja -C build -j "${MOBILECAD_JOBS:-2}"
 
 # 3. 16 KB-aligned libc++_shared.so (cached)
 LIBCXX=build/mcad-tmp/libc++_shared.so
