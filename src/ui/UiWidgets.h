@@ -19,6 +19,9 @@ bool wrapCheckbox(const char* label, bool* v);
 bool fittedCombo(const char* label, int* current, const char* const items[], int count);
 // Full-width button whose label breaks onto more lines when needed
 bool fillButton(const char* label);
+// Button for the one main action (accent) or for Delete, Discard and Exit (danger)
+bool accentButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
+bool dangerButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
 float buttonWidth(const char* label);
 float checkboxWidth(const char* label);
 // Width of a value box that can show any of `texts` without clipping

@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -62,24 +63,21 @@ void CADApp::renderHelpWindow()
             ImGui::GetStyle().ItemSpacing.x <=
         closeTargetX)
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", helpTitle);
+        ImGui::TextColored(theme::kAccentText, "%s", helpTitle);
         ImGui::SameLine(closeTargetX);
     }
     else
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", helpTitle);
+        ImGui::TextColored(theme::kAccentText, "%s", helpTitle);
         ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), closeTargetX));
     }
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.20f, 0.20f, 0.90f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.28f, 0.28f, 1.0f));
     if (ImGui::SmallButton("Close Guide"))
     {
         m_showHelpWindow = false;
     }
-    ImGui::PopStyleColor(2);
 
     ImGui::TextColored(
-        ImVec4(0.75f, 0.78f, 0.82f, 1.0f),
+        theme::kMutedText,
         "Complete guide to touch navigation, precision numpad, CSG booleans, S-Pen sketching, "
         "PBR materials, caliper, and 3D export.");
     ImGui::Separator();
@@ -114,20 +112,13 @@ void CADApp::renderHelpWindow()
             }
             bool isCurrent = (m_helpTab == i);
             if (isCurrent)
-            {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.50f, 0.85f, 1.0f));
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-            }
-            else
-            {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.28f, 0.9f));
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.80f, 0.85f, 0.90f, 1.0f));
-            }
+                theme::pushAccentButton();
             if (ImGui::Button(tabNames[i], ImVec2(btnW3, 0.0f)))
             {
                 m_helpTab = i;
             }
-            ImGui::PopStyleColor(2);
+            if (isCurrent)
+                theme::popButtonColors();
         }
         ImGui::Separator();
     }
@@ -135,7 +126,7 @@ void CADApp::renderHelpWindow()
     auto bulletItem = [this](const char* heading, const char* body)
     {
         ImGui::Bullet();
-        ImGui::TextColored(ImVec4(0.40f, 0.85f, 1.0f, 1.0f), "%s", heading);
+        ImGui::TextColored(theme::kAccentText, "%s", heading);
         ImGui::Indent(dp(8.0f));
         ImGui::TextWrapped("%s", body);
         ImGui::Unindent(dp(8.0f));
@@ -144,8 +135,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection0 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
-                           "1. 3D Viewport Navigation & Touch Gestures");
+        ImGui::TextColored(theme::kAccentText, "1. 3D Viewport Navigation & Touch Gestures");
         ImGui::Separator();
         ImGui::Spacing();
 
@@ -181,7 +171,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection1 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "2. Precise Numeric Steppers, Direct Typing & Undo / Redo");
         ImGui::Separator();
         ImGui::Spacing();
@@ -210,8 +200,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection2 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
-                           "3. Multi-Part Scene Assembly & 3D Transforms");
+        ImGui::TextColored(theme::kAccentText, "3. Multi-Part Scene Assembly & 3D Transforms");
         ImGui::Separator();
         ImGui::Spacing();
 
@@ -240,7 +229,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection3 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "4. Constructive Solid Geometry (Boolean Subtract & Union)");
         ImGui::Separator();
         ImGui::Spacing();
@@ -270,7 +259,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection4 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "5. 2D S-Pen Sketching, Extrude (Bevel/Chamfer) & 3D Revolve");
         ImGui::Separator();
         ImGui::Spacing();
@@ -308,7 +297,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection5 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "6. Studio PBR Materials & Per-Surface Customization");
         ImGui::Separator();
         ImGui::Spacing();
@@ -337,7 +326,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection6 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "7. 3D Surface Caliper & Point-to-Point Measurement");
         ImGui::Separator();
         ImGui::Spacing();
@@ -365,7 +354,7 @@ void CADApp::renderHelpWindow()
 
     auto renderSection7 = [&]()
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+        ImGui::TextColored(theme::kAccentText,
                            "8. Project Serialization (.mcad) & STL / OBJ Import/Export");
         ImGui::Separator();
         ImGui::Spacing();
@@ -393,7 +382,7 @@ void CADApp::renderHelpWindow()
     auto renderSection8 = [&]()
     {
         ImGui::TextColored(
-            ImVec4(0.35f, 0.85f, 1.0f, 1.0f),
+            theme::kAccentText,
             "9. Architectural BIM Studio, ISO STEP AP214, DXF & .mcadx Super-Format");
         ImGui::Separator();
         ImGui::Spacing();
@@ -510,13 +499,10 @@ void CADApp::renderHelpWindow()
     }
 
     ImGui::Separator();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.50f, 0.85f, 0.90f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.60f, 0.95f, 1.0f));
     if (ImGui::Button("[ Close Help Guide ]", ImVec2(-1.0f, 0.0f)))
     {
         m_showHelpWindow = false;
     }
-    ImGui::PopStyleColor(2);
 
     ImGui::PopTextWrapPos();
     applyTouchDragScroll();

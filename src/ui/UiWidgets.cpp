@@ -4,6 +4,8 @@
 #include <string>
 
 #include "imgui_internal.h"
+#include "ui/UiIcons.h"
+#include "ui/UiTheme.h"
 
 namespace app::ui
 {
@@ -123,6 +125,48 @@ bool fillButton(const char* label)
     wrapped += "###";
     wrapped += label;
     return ImGui::Button(wrapped.c_str(), ImVec2(-1.0f, 0.0f));
+}
+
+bool accentButton(const char* label, ImVec2 size)
+{
+    theme::pushAccentButton();
+    const bool pressed = ImGui::Button(label, size);
+    theme::popButtonColors();
+    return pressed;
+}
+
+bool dangerButton(const char* label, ImVec2 size)
+{
+    theme::pushDangerButton();
+    const bool pressed = ImGui::Button(label, size);
+    theme::popButtonColors();
+    return pressed;
+}
+
+static bool g_iconsAvailable = false;
+
+void setIconsAvailable(bool available)
+{
+    g_iconsAvailable = available;
+}
+
+bool iconsAvailable()
+{
+    return g_iconsAvailable;
+}
+
+void drawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 color)
+{
+    if (!g_iconsAvailable || icon == Icon::None)
+        return;
+    ImFont* font = ImGui::GetFont();
+    const ImWchar c = static_cast<ImWchar>(icon);
+    // Centre the drawn shape itself: the icon font's baseline differs from the text font's
+    const ImFontGlyph* g = font->GetFontBaked(size)->FindGlyph(c);
+    if (!g)
+        return;
+    const ImVec2 pos(center.x - (g->X0 + g->X1) * 0.5f, center.y - (g->Y0 + g->Y1) * 0.5f);
+    font->RenderChar(drawList, size, pos, color, c);
 }
 
 float buttonWidth(const char* label)

@@ -5,6 +5,7 @@
 #include "app/CADAppInternal.h"
 #include "imgui.h"
 #include "scene/BimRules.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 
 namespace app
@@ -37,7 +38,7 @@ const char* bimTypeName(PrimitiveType t)
 void groupTitle(const char* title)
 {
     ImGui::Spacing();
-    ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", title);
+    ImGui::TextColored(theme::kAccentText, "%s", title);
 }
 
 }  // namespace
@@ -51,8 +52,7 @@ void CADApp::renderBimInspector(int objIndex)
         return;
     const PrimitiveType type = m_objects[idx].primitiveType;
 
-    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.40f, 1.0f), "%s: %s", bimTypeName(type),
-                       m_objects[idx].name.c_str());
+    ImGui::TextColored(theme::kText, "%s: %s", bimTypeName(type), m_objects[idx].name.c_str());
     ImGui::TextDisabled("Layer %s", m_objects[idx].params.bimLayer.c_str());
 
     auto onChanged = [this, idx]() { rebuildObjectGeometry(idx); };
@@ -130,7 +130,7 @@ void CADApp::renderBimInspector(int objIndex)
         ImGui::Text("Riser %.3f m | Going %.3f m", riser, going);
         if (!comfortable)
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.30f, 1.0f),
+            ImGui::TextColored(theme::kWarning,
                                "Outside the typical comfort range (riser 0.15-0.20 m, "
                                "going 0.25-0.35 m)");
         }
@@ -149,7 +149,7 @@ void CADApp::renderBimInspector(int objIndex)
     // Last automatic adjustment, shown for a few seconds
     if (!m_bimAdjustNote.empty() && ImGui::GetTime() - m_bimAdjustTime < 4.0)
     {
-        ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.25f, 1.0f), "%s", m_bimAdjustNote.c_str());
+        ImGui::TextColored(theme::kWarning, "%s", m_bimAdjustNote.c_str());
     }
 }
 

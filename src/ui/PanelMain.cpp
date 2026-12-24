@@ -21,6 +21,7 @@
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
 #include "scene/BimRules.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -82,9 +83,9 @@ void CADApp::renderImGui()
             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
         if (ImGui::Begin("##CADMenuToggle", nullptr, toggleFlags))
         {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.75f, 0.95f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.88f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.35f, 0.60f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::kPressed);
             // Label shortens when the full one doesn't fit beside the compass
             const char* label = "[ + Open CAD Menu ]";
             const float padX =
@@ -183,7 +184,7 @@ void CADApp::renderMenuHeader(float fullW, float compactW)
         }
     }
 
-    ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Vulkan 1.4 Native CAD");
+    ImGui::TextColored(theme::kAccentText, "Vulkan 1.4 Native CAD");
     ImGui::SameLine();
 
     float rightEdge = ImGui::GetWindowContentRegionMax().x;
@@ -207,8 +208,8 @@ void CADApp::renderMenuHeader(float fullW, float compactW)
         ImGui::SetCursorPosX(std::max(ImGui::GetCursorStartPos().x, targetX));
     }
 
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.48f, 0.88f, 0.90f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.58f, 0.98f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
     if (ImGui::SmallButton("? Help"))
     {
         m_showHelpWindow = !m_showHelpWindow;
@@ -411,7 +412,7 @@ void CADApp::renderSceneAssemblySection()
                 bool isActive = (static_cast<int>(i) == m_selectedIndex);
                 if (isActive)
                 {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.48f, 0.85f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, theme::kAccent);
                 }
                 if (ImGui::Button(obj.name.c_str(), ImVec2(nameBtnW, 0.0f)))
                 {
@@ -431,9 +432,8 @@ void CADApp::renderSceneAssemblySection()
                 // 3. Role toggle: [+ve Solid] vs [-ve Cut]
                 if (obj.isNegative)
                 {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.80f, 0.25f, 0.20f, 0.95f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                                          ImVec4(0.90f, 0.35f, 0.30f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
                     if (ImGui::Button("-ve Cut", ImVec2(roleBtnW, 0.0f)))
                     {
                         obj.isNegative = false;
@@ -443,9 +443,8 @@ void CADApp::renderSceneAssemblySection()
                 }
                 else
                 {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.55f, 0.35f, 0.95f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                                          ImVec4(0.25f, 0.68f, 0.45f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
                     if (ImGui::Button("+ve Solid", ImVec2(roleBtnW, 0.0f)))
                     {
                         obj.isNegative = true;
@@ -472,8 +471,8 @@ void CADApp::renderSceneAssemblySection()
             if (!actionsFit)
                 actionBtnW = -1.0f;
 
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.20f, 0.25f, 0.95f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.28f, 0.32f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
             if (ImGui::Button("Apply Subtract (Cut -ve)", ImVec2(actionBtnW, 0.0f)))
             {
                 requestCsgOp(CsgOp::Subtract);
@@ -483,8 +482,8 @@ void CADApp::renderSceneAssemblySection()
             if (actionsFit)
                 ImGui::SameLine();
 
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.45f, 0.75f, 0.95f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.55f, 0.88f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
             if (ImGui::Button("Union / Group (+ve)", ImVec2(actionBtnW, 0.0f)))
             {
                 requestCsgOp(CsgOp::Union);
@@ -494,7 +493,7 @@ void CADApp::renderSceneAssemblySection()
             if (!m_csgStatus.empty())
             {
                 ImGui::Spacing();
-                ImGui::TextColored(ImVec4(0.40f, 0.95f, 0.55f, 1.0f), "%s", m_csgStatus.c_str());
+                ImGui::TextColored(theme::kSuccess, "%s", m_csgStatus.c_str());
             }
         }
         else
@@ -529,13 +528,11 @@ void CADApp::renderSketchSection()
 
         if (m_sketchTool == SketchTool::Freehand)
         {
-            ImGui::TextColored(ImVec4(0.40f, 1.0f, 0.50f, 1.0f),
-                               "S-Pen / Finger: Drag on ground plane to draw!");
+            ImGui::TextColored(theme::kSuccess, "S-Pen / Finger: Drag on ground plane to draw!");
         }
         else if (m_sketchTool >= SketchTool::Circle || m_sketchTool == SketchTool::Wave)
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f),
-                               "Tap ground plane to stamp shape at coordinate");
+            ImGui::TextColored(theme::kMutedText, "Tap ground plane to stamp shape at coordinate");
             if (fillButton("Stamp Shape at Origin (0,0)"))
             {
                 switch (m_sketchTool)
@@ -668,8 +665,8 @@ void CADApp::renderSelectedPartSection()
 
             if (obj.params.csgMode == -1)
             {
-                ImGui::TextColored(ImVec4(0.40f, 0.85f, 1.0f, 1.0f),
-                                   "Baked CSG Solid (%zu triangles)", obj.cpuIndices.size() / 3);
+                ImGui::TextColored(theme::kAccentText, "Baked CSG Solid (%zu triangles)",
+                                   obj.cpuIndices.size() / 3);
                 ImGui::TextDisabled("Transform via Transform Inspector or combine with parts");
             }
             else
@@ -968,8 +965,8 @@ void CADApp::renderCaliperSection()
         }
         else if (m_measurePointCount == 1)
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.25f, 0.70f, 1.0f), "Point A: (%.3f, %.3f, %.3f)",
-                               m_measurePtA.x, m_measurePtA.y, m_measurePtA.z);
+            ImGui::TextColored(theme::kText, "Point A: (%.3f, %.3f, %.3f)", m_measurePtA.x,
+                               m_measurePtA.y, m_measurePtA.z);
             ImGui::TextDisabled("(Tap second surface point to place Point B)");
         }
         else if (m_measurePointCount >= 2)
@@ -977,13 +974,13 @@ void CADApp::renderCaliperSection()
             utils::math::Vec3f delta = m_measurePtB - m_measurePtA;
             float dist = delta.length();
 
-            ImGui::TextColored(ImVec4(1.0f, 0.25f, 0.70f, 1.0f), "Point A: (%.3f, %.3f, %.3f)",
-                               m_measurePtA.x, m_measurePtA.y, m_measurePtA.z);
-            ImGui::TextColored(ImVec4(0.25f, 0.90f, 1.0f, 1.0f), "Point B: (%.3f, %.3f, %.3f)",
-                               m_measurePtB.x, m_measurePtB.y, m_measurePtB.z);
+            ImGui::TextColored(theme::kText, "Point A: (%.3f, %.3f, %.3f)", m_measurePtA.x,
+                               m_measurePtA.y, m_measurePtA.z);
+            ImGui::TextColored(theme::kText, "Point B: (%.3f, %.3f, %.3f)", m_measurePtB.x,
+                               m_measurePtB.y, m_measurePtB.z);
 
             ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.35f, 1.0f), "Distance L = %.4f", dist);
+            ImGui::TextColored(theme::kText, "Distance L = %.4f", dist);
             ImGui::Text("Delta: |dX|=%.4f, |dY|=%.4f, |dZ|=%.4f", std::abs(delta.x),
                         std::abs(delta.y), std::abs(delta.z));
         }
@@ -1024,7 +1021,7 @@ void CADApp::renderBimSection()
     // 5. Architectural BIM & Floorplan Studio Section
     if (sectionHeader("Architectural BIM & Floorplan Studio"))
     {
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "New wall defaults:");
+        ImGui::TextColored(theme::kAccentText, "New wall defaults:");
         {
             // Used by + Wall, + Door Wall, + Window Wall and the wall-chain tool
             const PrimitiveParams wallRules;
@@ -1035,7 +1032,7 @@ void CADApp::renderBimSection()
             drawNumericControl("Height", &m_archWallHeight, 0.10f, h.min, h.max, "%.2f m");
         }
 
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Parametric BIM Elements:");
+        ImGui::TextColored(theme::kAccentText, "Parametric BIM Elements:");
 
         float bimBtnW = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         // Two per row when the longest label fits a half-width button, else one per row
@@ -1165,14 +1162,14 @@ void CADApp::renderBimSection()
             isEditableBim(m_objects[m_selectedIndex]))
         {
             ImGui::Separator();
-            ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Selected element:");
+            ImGui::TextColored(theme::kAccentText, "Selected element:");
             ImGui::PushID("bim-selected");
             renderBimInspector(m_selectedIndex);
             ImGui::PopID();
         }
 
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "2D Continuous Wall Chain Tool:");
+        ImGui::TextColored(theme::kAccentText, "2D Continuous Wall Chain Tool:");
         wrapCheckbox("Tap Ground to Draw Continuous Walls", &m_archWallDrawMode);
         if (m_archWallDrawMode)
         {
@@ -1191,7 +1188,7 @@ void CADApp::renderBimSection()
         }
 
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "Architectural Blueprint Plan View:");
+        ImGui::TextColored(theme::kAccentText, "Architectural Blueprint Plan View:");
         if (fillButton(m_archBlueprintMode ? "Exit 2D Blueprint Plan View"
                                            : "Toggle 2D Blueprint Plan View"))
         {
@@ -1204,7 +1201,7 @@ void CADApp::renderBimSection()
         if (m_archBlueprintMode)
         {
             ImGui::TextColored(
-                ImVec4(0.4f, 1.0f, 0.6f, 1.0f),
+                theme::kSuccess,
                 "Blueprint Overlay Active (Top View / Vector Dimensions / Door Arcs)");
         }
     }
@@ -1219,7 +1216,7 @@ void CADApp::renderProjectSection()
     {
         ImGui::Text("File Name: [ %s ]", m_customFileName);
         sameLineOrWrap(buttonWidth("Edit File Name"));
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.45f, 0.75f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
         if (ImGui::Button("Edit File Name"))
         {
             openKeyboardPopup();
@@ -1249,7 +1246,7 @@ void CADApp::renderProjectSection()
         }
         if (!m_projectStatus.empty())
         {
-            ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.8f, 1.0f), "%s", m_projectStatus.c_str());
+            ImGui::TextColored(theme::kSuccess, "%s", m_projectStatus.c_str());
             if (m_showProjectStatus)
                 ImGui::SetScrollHereY();
             m_showProjectStatus = false;
@@ -1275,7 +1272,7 @@ void CADApp::renderProjectSection()
         }
         if (!m_exportStatus.empty())
         {
-            ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s", m_exportStatus.c_str());
+            ImGui::TextColored(theme::kSuccess, "%s", m_exportStatus.c_str());
         }
         ImGui::TextDisabled("Exports: /sdcard/Download/%s.{stl,obj,step,dxf}", m_customFileName);
 
@@ -1328,7 +1325,7 @@ void CADApp::renderProjectSection()
         }
         if (!m_importStatus.empty())
         {
-            ImGui::TextColored(ImVec4(0.3f, 0.9f, 1.0f, 1.0f), "%s", m_importStatus.c_str());
+            ImGui::TextColored(theme::kAccentText, "%s", m_importStatus.c_str());
         }
     }
 }
@@ -1337,8 +1334,8 @@ void CADApp::renderHelpExitButtons()
 {
     // 6. Help & User Guide
     ImGui::Separator();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.48f, 0.88f, 0.90f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.58f, 0.98f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::kControl);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kControl);
     if (fillButton("? Help & User Guide"))
     {
         m_showHelpWindow = true;
@@ -1347,9 +1344,9 @@ void CADApp::renderHelpExitButtons()
 
     // 7. Graceful Exit
     ImGui::Separator();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.18f, 0.18f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.25f, 0.25f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.12f, 0.12f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::kDanger);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::kDanger);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::kDanger);
     if (fillButton("Exit App"))
     {
         setExitStep(ExitStep::Ask);

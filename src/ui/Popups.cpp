@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -108,13 +109,11 @@ void CADApp::renderNumpadPopup()
         if (ImGui::Button("9", btnSize))
             appendChar('9');
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.50f, 0.25f, 0.25f, 1.0f));
         if (ImGui::Button("<-", btnSize))
         {
             if (!m_numpad.inputBuffer.empty())
                 m_numpad.inputBuffer.pop_back();
         }
-        ImGui::PopStyleColor();
 
         // Row 2: 4, 5, 6, Clear
         if (ImGui::Button("4", btnSize))
@@ -126,12 +125,10 @@ void CADApp::renderNumpadPopup()
         if (ImGui::Button("6", btnSize))
             appendChar('6');
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.50f, 0.25f, 0.25f, 1.0f));
         if (ImGui::Button("C", btnSize))
         {
             m_numpad.inputBuffer.clear();
         }
-        ImGui::PopStyleColor();
 
         // Row 3: 1, 2, 3, +/-
         if (ImGui::Button("1", btnSize))
@@ -174,7 +171,7 @@ void CADApp::renderNumpadPopup()
         float actionBtnW =
             (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.65f, 0.28f, 1.0f));
+        theme::pushAccentButton();
         if (ImGui::Button("Apply", ImVec2(actionBtnW, btnH)))
         {
             float val = 0.0f;
@@ -202,7 +199,7 @@ void CADApp::renderNumpadPopup()
             m_numpad.apply = nullptr;
             ImGui::CloseCurrentPopup();
         }
-        ImGui::PopStyleColor();
+        theme::popButtonColors();
 
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(actionBtnW, btnH)))
@@ -274,7 +271,7 @@ void CADApp::renderKeyboardPopup()
         const float avail = ImGui::GetContentRegionAvail().x;
         while (shown[0] && shown[1] && ImGui::CalcTextSize(shown).x > avail)
             ++shown;
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 1.0f, 1.0f), "%s", shown);
+        ImGui::TextColored(theme::kAccentText, "%s", shown);
         ImGui::PopFont();
         ImGui::EndChild();
 
@@ -343,13 +340,11 @@ void CADApp::renderKeyboardPopup()
         }
 
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.50f, 0.25f, 0.25f, 1.0f));
         if (ImGui::Button("<-", ImVec2(keyW * 2.0f + spacingX, keyH)))
         {
             if (!m_keyboardBuffer.empty())
                 m_keyboardBuffer.pop_back();
         }
-        ImGui::PopStyleColor();
 
         ImGui::Spacing();
         ImGui::Separator();
@@ -375,7 +370,7 @@ void CADApp::renderKeyboardPopup()
 
         if (m_keyboardShift)
         {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.55f, 0.90f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::kPressed);
         }
         if (actionButton(m_keyboardShift ? "CAPS" : "shift"))
         {
@@ -393,8 +388,7 @@ void CADApp::renderKeyboardPopup()
         {
             closeResult = 0;
         }
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.58f, 0.28f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.70f, 0.35f, 1.0f));
+        theme::pushAccentButton();
         if (actionButton("Apply Name"))
         {
             // Save & Exit needs a real name; the plain rename keeps the old default fallback
@@ -413,11 +407,11 @@ void CADApp::renderKeyboardPopup()
                 closeResult = 1;
             }
         }
-        ImGui::PopStyleColor(2);
+        theme::popButtonColors();
 
         if (!m_keyboardError.empty())
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.40f, 0.40f, 1.0f), "%s", m_keyboardError.c_str());
+            ImGui::TextColored(theme::kErrorText, "%s", m_keyboardError.c_str());
         }
 
         if (closeResult >= 0)
@@ -591,16 +585,16 @@ void CADApp::renderExitFlow()
         {
             ImGui::TextUnformatted("You have unsaved work.");
             ImGui::Spacing();
-            if (ImGui::Button("Save & Exit", btn))
+            if (ui::accentButton("Save & Exit", btn))
                 next = ExitStep::Name;
-            if (ImGui::Button("Exit without saving", btn))
+            if (ui::dangerButton("Exit without saving", btn))
                 next = ExitStep::ConfirmDiscard;
         }
         else
         {
             ImGui::TextUnformatted(canSave ? "All work is saved." : "The scene is empty.");
             ImGui::Spacing();
-            if (ImGui::Button("Exit", btn))
+            if (ui::dangerButton("Exit", btn))
                 exitNow = true;
         }
         if (ImGui::Button("Cancel", btn))
@@ -610,7 +604,7 @@ void CADApp::renderExitFlow()
     case ExitStep::ConfirmOverwrite:
         ImGui::Text("%s.mcad already exists. Replace it?", m_customFileName);
         ImGui::Spacing();
-        if (ImGui::Button("Replace", btn))
+        if (ui::accentButton("Replace", btn))
             save = true;
         if (ImGui::Button("Rename", btn))
             next = ExitStep::Name;
@@ -618,7 +612,7 @@ void CADApp::renderExitFlow()
     case ExitStep::ConfirmDiscard:
         ImGui::TextUnformatted("Discard all unsaved work? This can't be undone.");
         ImGui::Spacing();
-        if (ImGui::Button("Discard & Exit", btn))
+        if (ui::dangerButton("Discard & Exit", btn))
             exitNow = true;
         if (ImGui::Button("Go back", btn))
             next = ExitStep::Ask;
@@ -636,9 +630,9 @@ void CADApp::renderExitFlow()
         break;
     }
     case ExitStep::SaveFailed:
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "%s", m_exitError.c_str());
+        ImGui::TextColored(theme::kErrorText, "%s", m_exitError.c_str());
         ImGui::Spacing();
-        if (ImGui::Button("Try another name", btn))
+        if (ui::accentButton("Try another name", btn))
             next = ExitStep::Name;
         if (ImGui::Button("Back to app", btn))
             next = ExitStep::None;
@@ -710,7 +704,7 @@ void CADApp::renderReplaceConfirm()
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
 
-    const bool replace = ImGui::Button("Replace", btn);
+    const bool replace = ui::accentButton("Replace", btn);
     const bool cancel = ImGui::Button("Cancel", btn);
     if (replace || cancel)
         ImGui::CloseCurrentPopup();
@@ -756,7 +750,7 @@ void CADApp::renderLoadConfirm()
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
 
-        open = ImGui::Button("Open", btn);
+        open = ui::accentButton("Open", btn);
         cancel = ImGui::Button("Cancel", btn);
         if (open || cancel)
             ImGui::CloseCurrentPopup();
@@ -813,7 +807,7 @@ void CADApp::renderCsgBakeConfirm()
 
     CsgOp run = CsgOp::None;
     bool done = false;
-    if (ImGui::Button("Continue", btn))
+    if (ui::accentButton("Continue", btn))
     {
         run = m_pendingCsgOp;
         done = true;

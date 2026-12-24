@@ -20,6 +20,8 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "ui/UiIcons.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -111,48 +113,64 @@ void CADApp::initImGui(ANativeWindow* window)
 // bitmap stretching)
 static constexpr float kFontSizeDp = 15.0f;
 
-void CADApp::loadUiFont()
+// Adds a font from the APK's assets/fonts to the atlas; `merge` adds its glyphs to the font before
+// it
+static bool addAssetFont(const char* path, bool merge)
 {
-    ImGuiIO& io = ImGui::GetIO();
     AAssetManager* mgr = rendering::Pipeline::getAssetManager();
-    AAsset* asset =
-        mgr ? AAssetManager_open(mgr, "fonts/Roboto-Medium.ttf", AASSET_MODE_BUFFER) : nullptr;
-    if (asset)
+    AAsset* asset = mgr ? AAssetManager_open(mgr, path, AASSET_MODE_BUFFER) : nullptr;
+    if (!asset)
+        return false;
+    const off_t len = AAsset_getLength(asset);
+    void* data = len > 0 ? IM_ALLOC(static_cast<size_t>(len)) : nullptr;
+    const bool read = data && AAsset_read(asset, data, static_cast<size_t>(len)) == len;
+    AAsset_close(asset);
+    if (!read)
     {
-        const off_t len = AAsset_getLength(asset);
-        void* data = len > 0 ? IM_ALLOC(static_cast<size_t>(len)) : nullptr;
-        if (data && AAsset_read(asset, data, static_cast<size_t>(len)) == len)
-        {
-            ImFontConfig cfg;
-            cfg.FontDataOwnedByAtlas = true;  // atlas frees `data` with IM_FREE
-            if (io.Fonts->AddFontFromMemoryTTF(data, static_cast<int>(len), 0.0f, &cfg))
-            {
-                AAsset_close(asset);
-                LOGI("UI font: Roboto-Medium.ttf (%ld bytes)", static_cast<long>(len));
-                return;
-            }
-        }
-        else if (data)
-        {
-            IM_FREE(data);
-        }
-        AAsset_close(asset);
+        IM_FREE(data);
+        return false;
     }
-    LOGE("UI font: assets/fonts/Roboto-Medium.ttf unavailable, using ImGui default font");
-    io.Fonts->AddFontDefault();
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = true;  // atlas frees `data` with IM_FREE
+    cfg.MergeMode = merge;
+    if (!ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, static_cast<int>(len), 0.0f, &cfg))
+        return false;
+    LOGI("UI font: %s (%ld bytes)", path, static_cast<long>(len));
+    return true;
 }
 
-// Rebuild the style for a UI scale: fresh dark style scaled to `scale` px per dp, plus touch
-// metrics. PushStyleColor overrides in the UI code are per-frame and unaffected.
+void CADApp::loadUiFont()
+{
+    if (!addAssetFont("fonts/Roboto-Medium.ttf", false))
+    {
+        LOGE("UI font: assets/fonts/Roboto-Medium.ttf unavailable, using ImGui default font");
+        ImGui::GetIO().Fonts->AddFontDefault();
+    }
+    const bool icons = addAssetFont("fonts/MaterialIcons-Regular.ttf", true);
+    if (!icons)
+        LOGE("UI font: assets/fonts/MaterialIcons-Regular.ttf unavailable, using text labels");
+    ui::setIconsAvailable(icons);
+}
+
+// Rebuild the style for a UI scale: sizes scaled to `scale` px per dp, touch
+// metrics and the theme colours. PushStyleColor overrides are per-frame and unaffected.
 void CADApp::applyUiScale(float scale)
 {
     m_uiScale = scale;
     ImGuiStyle style;
-    ImGui::StyleColorsDark(&style);
+    theme::applyColors(style);
     style.ScaleAllSizes(scale);
     style.FontSizeBase = kFontSizeDp;
     style.FontScaleMain = scale;
-    style.ScrollbarSize = dp(14.0f);
+    style.WindowRounding = dp(12.0f);
+    style.PopupRounding = dp(12.0f);
+    style.FrameRounding = dp(8.0f);
+    style.GrabRounding = dp(8.0f);
+    style.ScrollbarRounding = dp(3.0f);
+    style.WindowBorderSize = 0.0f;
+    style.PopupBorderSize = 0.0f;
+    style.ItemSpacing = ImVec2(dp(8.0f), dp(6.0f));
+    style.ScrollbarSize = dp(6.0f);  // shows the position only: content scrolls by dragging
     style.GrabMinSize = dp(14.0f);
     style.TouchExtraPadding = ImVec2(dp(4.0f), dp(4.0f));
     // One-line frames (buttons, combos, headers) reach the touch target height

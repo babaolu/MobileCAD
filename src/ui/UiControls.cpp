@@ -20,6 +20,7 @@
 #include "imgui_internal.h"
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
+#include "ui/UiTheme.h"
 #include "ui/UiWidgets.h"
 #include "utils/math/Mat4.h"
 
@@ -117,14 +118,10 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     ImGui::SameLine();
 
     // [ value ] Direct-type button
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.30f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.35f, 0.50f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.16f, 0.22f, 1.0f));
     if (ImGui::Button(valueText, ImVec2(valW, 0.0f)))
     {
         action = StepperAction::OpenKeypad;
     }
-    ImGui::PopStyleColor(3);
 
     ImGui::SameLine();
 
@@ -280,9 +277,9 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImVec4 col;
     };
     const AxisInfo axes[3] = {
-        {"X", &utils::math::Vec3f::x, ImVec4(1.0f, 0.40f, 0.40f, 1.0f)},
-        {"Y", &utils::math::Vec3f::y, ImVec4(0.40f, 1.0f, 0.40f, 1.0f)},
-        {"Z", &utils::math::Vec3f::z, ImVec4(0.40f, 0.65f, 1.0f, 1.0f)},
+        {"X", &utils::math::Vec3f::x, theme::kErrorText},
+        {"Y", &utils::math::Vec3f::y, theme::kSuccess},
+        {"Z", &utils::math::Vec3f::z, theme::kAccentText},
     };
     const char* fmt = (maxVal > 100.0f) ? "%.0f" : "%.2f";
 
@@ -331,9 +328,6 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         char valBuf[32];
         snprintf(valBuf, sizeof(valBuf), fmt, axisVal);
         float boxW = std::max(valW, ImGui::GetContentRegionAvail().x - btnW - gap);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.22f, 0.30f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.35f, 0.50f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.16f, 0.22f, 1.0f));
         if (ImGui::Button(valBuf, ImVec2(boxW, 0.0f)))
         {
             std::string fullTitle = std::string(label) + " " + axes[i].name;
@@ -348,7 +342,6 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
                            }
                        });
         }
-        ImGui::PopStyleColor(3);
 
         ImGui::SameLine(0.0f, gap);
 
