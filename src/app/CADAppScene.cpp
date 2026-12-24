@@ -492,6 +492,21 @@ void CADApp::applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const S
     }
 }
 
+// rebuildObjectGeometry() keeps obj.surfaceMaterials but only re-applies those with a preset > 0;
+// preset 0 entries (default colour, custom metallic/roughness) need the applySurfaceMaterial() path
+void CADApp::applyPresetZeroSurfaces(SceneObject& obj)
+{
+    obj.ensureSurfaceMaterials();
+    for (size_t sid = 0; sid < obj.surfaceMaterials.size(); ++sid)
+    {
+        if (obj.surfaceMaterials[sid].preset == 0)
+        {
+            const SurfaceMaterial sm = obj.surfaceMaterials[sid];
+            applySurfaceMaterial(obj, static_cast<int>(sid), sm);
+        }
+    }
+}
+
 void CADApp::rebuildGeometry()
 {
     for (size_t i = 0; i < m_objects.size(); ++i)

@@ -335,6 +335,7 @@ class CADApp
     // 3D Surface picking & Per-surface material
     bool m_pickSurfaceMode{false};
     void applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const SurfaceMaterial& mat);
+    void applyPresetZeroSurfaces(SceneObject& obj);  // after rebuilding a loaded or copied part
 
     // Sync per-frame
     uint32_t m_currentFrame{0};

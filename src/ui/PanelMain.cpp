@@ -337,9 +337,16 @@ void CADApp::renderSceneAssemblySection()
                 dup.isSelected = true;
                 dup.isNegative = src.isNegative;
                 dup.localManifold = src.localManifold;
+                dup.materialPreset = src.materialPreset;
+                dup.materialColor = src.materialColor;
+                dup.metallic = src.metallic;
+                dup.roughness = src.roughness;
+                dup.surfaceMaterials = src.surfaceMaterials;
+                dup.selectedSurfaceId = src.selectedSurfaceId;
                 m_objects.push_back(std::move(dup));
                 m_selectedIndex = static_cast<int>(m_objects.size() - 1);
                 rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
+                applyPresetZeroSurfaces(m_objects.back());
             }
         }
         sameLineOrWrap(buttonWidth("Delete"));

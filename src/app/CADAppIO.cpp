@@ -381,20 +381,7 @@ bool CADApp::loadWorkspaceFile(const std::string& filepath)
         if (normalizeLegacyBim(m_objects[i]))
             LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
         rebuildObjectGeometry(i);
-
-        // rebuildObjectGeometry() keeps the loaded surfaceMaterials and re-applies those with a
-        // preset > 0; preset 0 entries (default colour, custom metallic/roughness) need the
-        // applySurfaceMaterial() path.
-        auto& obj = m_objects[i];
-        obj.ensureSurfaceMaterials();
-        for (size_t sid = 0; sid < obj.surfaceMaterials.size(); ++sid)
-        {
-            if (obj.surfaceMaterials[sid].preset == 0)
-            {
-                SurfaceMaterial sm = obj.surfaceMaterials[sid];
-                applySurfaceMaterial(obj, static_cast<int>(sid), sm);
-            }
-        }
+        applyPresetZeroSurfaces(m_objects[i]);
     }
 
     std::string stem = std::filesystem::path(filepath).stem().string();
@@ -513,6 +500,7 @@ bool CADApp::loadMCADXFile(const std::string& filepath)
         if (normalizeLegacyBim(m_objects[i]))
             LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
         rebuildObjectGeometry(i);
+        applyPresetZeroSurfaces(m_objects[i]);
     }
 
     char buf[256];
