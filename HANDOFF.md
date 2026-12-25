@@ -15,29 +15,31 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-25 (Africa/Lagos)._
 
-**Version 1.3.0 is ready to release and waits for the owner,** who runs `bash scripts/release.sh` in their own
-terminal. See "Next tasks". Evidence for task G: `~/MobileCAD-shots/G/` on the laptop.
+**Version 1.3.0 is ready to release from GitHub and waits for the owner,** who runs
+`bash scripts/release.sh --setup-github` in their own terminal. See "Next tasks". How releases work: `AGENTS.md`.
 
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
 - **Development uses the dev app** `com.mobilecad.dev` ("MobileCAD Dev"), beside the owner's own
   `com.mobilecad`. Its launcher component is `com.mobilecad.dev/com.mobilecad.MainActivity`. Variants: `AGENTS.md`.
-- `scripts/build_apk.sh` changed in task G and has not been run in Termux since. `release.yml` (now only a
-  manual build check) has never been run on GitHub: the owner's Actions billing lock blocks it.
+- `scripts/build_apk.sh` works in Termux with the dev variant.
+- GitHub Actions works again: the billing lock is gone, and the release build passes there.
 
 ---
 
 ## Next tasks, in order
 
 ### Publish 1.3.0
-1. **Owner:** run `bash scripts/release.sh` and enter the password there. Agents don't run it, ask for the
-   password or create the key.
-2. **When the owner says "publish":** check that `dist/` matches the current main commit (`commit=` in the
-   APK's `assets/build_info.txt`), the version in `scripts/version.env` and its `.sha256`. Show the owner the
-   certificate fingerprint and the release notes. Then tag `v1.3.0` and create the GitHub release with the
-   APK and its `.sha256` using `gh`. A commit pushed after `release.sh` means it has to run again.
-3. Record the certificate fingerprint here, so that every later release can be compared with it.
-4. **The owner's phone:** `com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. They
+Agents never start a run with a version, approve one, or touch the key, its password or the secrets.
+1. **Owner:** run `bash scripts/release.sh --setup-github` in their own terminal, then say "setup done".
+2. Check that `gh secret list --env release` shows `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD`, and
+   that `scripts/release_cert.sha256` is the only changed file and holds one fingerprint. Commit it as
+   "build: pin the release certificate" and push.
+3. **Owner:** start the `Release` workflow with version 1.3.0, approve it, then say "approved".
+4. Watch the run. If it fails, show the step and look for a leftover tag or release; delete and retry nothing
+   without asking. If it passes, download the APK and check its SHA-256, signer, version and commit.
+5. Record here that 1.3.0 is published, with the certificate fingerprint. Commit "docs: 1.3.0 is published".
+6. **The owner's phone:** `com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. They
    save to Download, uninstall, install 1.3.0 and use "Open file...". Only the owner does this.
 
 ---
@@ -57,6 +59,7 @@ terminal. See "Next tasks". Evidence for task G: `~/MobileCAD-shots/G/` on the l
 | F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
 | H. Speed and loading | Debug at `-O2` (Door Wall step 34 ms to 8 ms), swapchain follows the surface, loads ask first and clear undo, "Open file..." picker |
 | D2. New interface | Top bar, tabs, sheet and mode bar replace the menu window; the model stays in view; floorplan and DXF fixes |
+| Signing on GitHub | `Release` workflow, `release` environment, shared signing and publishing scripts, `--setup-github` |
 | G. Release setup | Dev and release variants, Android 14 minimum, one version file, save beside files the app can't replace, `release.sh` |
 | I. Fit, undo, exports | Fit button and fitted views, 100 m scenes, positions to 50 m, one undo step per colour drag, exports ask and never damage the old file, project name survives Android closing the app |
 
@@ -66,7 +69,9 @@ terminal. See "Next tasks". Evidence for task G: `~/MobileCAD-shots/G/` on the l
 
 - **Two variants, one manifest.** `scripts/package_apk.sh` sets package, label, debuggable flag, version and SDK
   levels. The version is defined only in `scripts/version.env`.
-- **Releases are signed by the owner on the laptop,** never on GitHub, so that every release has the same key.
+- **Releases are signed on GitHub** (owner's decision, 2026-12-25; it replaces signing on the laptop). The key is a
+  secret of the `release` environment, which needs the owner's approval, and is the same for every release:
+  `scripts/release_cert.sha256` pins its certificate. `scripts/release.sh` on the laptop is the fallback.
 - **Files the app can't replace** (another app's, or from before a reinstall) are never asked about: saves go
   to `<name>_2` and keep that name, exports go to `<name>_2` without renaming the project.
 - **Exit vs leave:** only an explicit Exit clears the workspace. Home and Recents always keep it.

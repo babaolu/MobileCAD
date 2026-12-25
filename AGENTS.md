@@ -47,14 +47,24 @@ The laptop's `debug.keystore` (gitignored, never commit it) is the canonical deb
 
 ## Releases
 
-Only the owner releases. `bash scripts/release.sh` runs in the **owner's own terminal**, because keytool and apksigner ask for the key's password there. Agents never run it with the real key, never ask for or handle the password, and never create the key.
+Releases are built, signed and published by the `Release` workflow (`.github/workflows/release.yml`). Every release has the same key.
 
-- It stops unless the checkout is on `main`, clean and equal to `origin/main`.
-- The key is `${MOBILECAD_RELEASE_KEYSTORE:-$HOME/keys/mobilecad-release.jks}`, outside the repo. The script creates it once, after a warning, and never replaces it. Losing it ends all updates.
-- `scripts/build_release.sh` builds the release variant from scratch in `build-release/`, unsigned, and `scripts/check_release_apk.sh` checks package, version, debuggable flag and 16 KB alignment.
-- The result goes to `dist/` (gitignored): `MobileCAD-arm64-v8a.apk` and its `.sha256`. `assets/build_info.txt` in the APK records the commit.
-- The version is in `scripts/version.env` only. Raise `VERSION_CODE` for every release and update the version in `README.md` (`build_release.sh` checks that).
-- `.github/workflows/release.yml` is a manual build check. It has no key, no tag trigger and publishes nothing.
+**Rules for agents:**
+- Never approve a release run, and never start one with a version filled in. Only the owner does. A run with an empty version only tests the build and is fine.
+- Never read, set or delete the release secrets. `gh secret list --env release` (names only) is fine.
+- Never create, open or copy the release key, never ask for its password, and never run `release.sh` with the real key.
+- Never tag or publish by hand, and never delete or retry a failed release without asking.
+
+**Making a release:**
+1. Raise `VERSION_NAME` and `VERSION_CODE` in `scripts/version.env` (the only place), name the version in `README.md`, and rewrite `RELEASE_NOTES.md`, which starts with `# MobileCAD <version>` and becomes the release text. Push main.
+2. Run the workflow with an empty version: the build must pass, and publishing is skipped.
+3. The owner starts it with the version and approves the `release` environment. Main must not move until it is published.
+
+**What the workflow checks:** the build job has no secrets and stops early unless the ref is main, the version and notes match, `scripts/release_cert.sha256` exists, and the tag and release don't. The publish job repeats that, compares the APK's SHA-256 with the build job's, signs, and checks the signer, the pinned certificate, the commit and `check_release_apk.sh`. Only then does it create the tag and release, and it downloads both files again to compare them.
+
+**Setup (owner, once):** `bash scripts/release.sh --setup-github` in the owner's own terminal. It creates the key at `${MOBILECAD_RELEASE_KEYSTORE:-$HOME/keys/mobilecad-release.jks}` if it is missing, writes the certificate fingerprint to `scripts/release_cert.sha256`, and stores the key and password as secrets of the `release` environment. It never replaces a key or a fingerprint. Losing the key ends all updates.
+
+**Fallback when GitHub Actions is unavailable (owner only):** `bash scripts/release.sh` builds, signs and checks on the laptop with the same scripts, and writes the APK and its `.sha256` to `dist/` (gitignored). `bash scripts/publish_release.sh <version> dist` then publishes them with the same checks.
 
 To try release code on the phone without the release key, build it with `build_release.sh`, package it with `scripts/package_apk.sh dev build-release out.apk --strip`, and sign that with `debug.keystore`.
 
@@ -191,7 +201,10 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 |--------|-------------|
 | `scripts/build_apk.sh` | Termux: dev app, automated end-to-end build, 16 KB realignment, packaging, signing, and auto-install |
 | `scripts/build_laptop.sh` | The same on the x86_64 laptop (`--install` to install and launch) |
-| `scripts/release.sh` | The owner's release: build, sign, check, write `dist/` |
+| `scripts/release.sh` | Owner only: `--setup-github`, or the laptop fallback that writes `dist/` |
+| `scripts/sign_release.sh` | Signs a release APK and checks a signed one (used by `release.sh` and GitHub) |
+| `scripts/publish_release.sh` | Checks that a version can be released (`--check`), or publishes it (owner and GitHub only) |
+| `scripts/ci_setup.sh` | GitHub only: installs the Android tools |
 | `scripts/build_release.sh` | Builds and checks the unsigned release variant (used by `release.sh` and GitHub) |
 | `scripts/package_apk.sh` | Packages a built library as the dev or release variant, aligned and unsigned |
 | `scripts/compile_shaders.sh` | Runs `slangc` over `src/rendering/shaders/*.slang` → `shaders/compiled/*.spv` & `assets/shaders/` |

@@ -10,7 +10,7 @@
 
 A high-performance, native Android 3D CAD application built from the ground up in C++20 and **Vulkan 1.1–1.4** with Cook-Torrance GGX PBR specular shading. Designed specifically for touchscreens and active styluses (Samsung S-Pen), MobileCAD bypasses bloated intermediate abstractions (no X11, no Wayland, no GLFW, no Gradle) by interfacing directly with Android's `NativeActivity` and `ANativeWindow`.
 
-The entire engineering toolchain is self-hosting: development builds are configured, compiled, packaged, aligned, signed, and deployed **on-device** inside native Termux on a Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 / Adreno 740 GPU), with automated continuous cloud packaging via GitHub Actions.
+The entire engineering toolchain is self-hosting: development builds are configured, compiled, packaged, aligned, signed, and deployed **on-device** inside native Termux on a Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 / Adreno 740 GPU), with releases built and signed by GitHub Actions.
 
 ---
 
@@ -137,7 +137,8 @@ MobileCAD/
 ├── scripts/
 │   ├── build_apk.sh                 # Full automated build, package, sign, & install pipeline
 │   ├── build_laptop.sh              # The same on an x86_64 Linux laptop
-│   ├── release.sh                   # Builds, signs and checks a release (run by the owner)
+│   ├── release.sh                   # Release key setup, and signing on the laptop as a fallback (owner only)
+│   ├── publish_release.sh           # Checks and publishes a signed release
 │   ├── version.env                  # Version and Android level, in one place
 │   ├── compile_shaders.sh           # Slang to SPIR-V compilation script
 │   └── setup_android.sh             # Native Termux environment dependency installer
@@ -294,7 +295,7 @@ MobileCAD: onWindowResized: rebuild complete swap=1080x2316
 - [x] **Phase 22 — CI/CD Automation & GitHub Release Packaging**: Automated GitHub Actions workflow with NDK r26, standalone Android build tools, and automated release asset bundling.
 - [x] **Phase 23 — Architectural BIM Studio, ISO STEP Exporter, & .mcadx / .dxf Formats**: Parametric BIM primitives, continuous wall drawing, 2D Blueprint Plan View, native ISO 10303-21 STEP AP214 exporter, AutoCAD DXF dual exporter, and `.mcadx` Super-Format container with CRC32.
 - [x] **Phase 24 — v1.2.0 Release Packaging & Documentation**: Version bump to `v1.2.0`, comprehensive documentation, and signed release APK publishing.
-- [x] **Phase 25 — v1.3.0**: New touch interface, Fit, safe file handling, separate development app, and releases signed with one permanent key.
+- [x] **Phase 25 — v1.3.0**: New touch interface, Fit, safe file handling, separate development app, and releases built and signed on GitHub with one permanent key.
 
 ---
 
