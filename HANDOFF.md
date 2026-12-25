@@ -15,10 +15,8 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-25 (Africa/Lagos)._
 
-**Task D2 (new interface) is built on branch `d2-ui`** and waits for the owner's word to merge. The four
-floorplan fixes that came with it are on main. When the owner says "merge": rebase `d2-ui` on main if
-needed, `git merge --ff-only d2-ui`, push, delete the branch, and move D2 to "Done".
-Evidence: `~/MobileCAD-shots/D2/` on the laptop.
+**Task I (fit, limits, undo, exports, project name) is in progress on main.** Evidence:
+`~/MobileCAD-shots/I/` on the laptop.
 
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
@@ -50,6 +48,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 | E. BIM editing | Per-type inspector, opening offsets, limits in `scene/BimRules`, confirm before baking |
 | F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
 | H. Speed and loading | Debug at `-O2` (Door Wall step 34 ms to 8 ms), swapchain follows the surface, loads ask first and clear undo, "Open file..." picker |
+| D2. New interface | Top bar, tabs, sheet and mode bar replace the menu window; the model stays in view; floorplan and DXF fixes |
 
 ---
 
