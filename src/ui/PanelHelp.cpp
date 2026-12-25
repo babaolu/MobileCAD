@@ -156,6 +156,8 @@ void CADApp::renderHelpWindow()
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Help");
+        ImGui::SameLine();
+        ImGui::TextDisabled("MobileCAD " MOBILECAD_VERSION);
         ImGui::SameLine(right - closeW);
         if (ImGui::Button("Close", ImVec2(closeW, touchTarget())))
             m_showHelpWindow = false;

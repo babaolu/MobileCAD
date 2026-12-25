@@ -3,7 +3,7 @@
 > **Picking up work?** Read [HANDOFF.md](HANDOFF.md) first: current state, next tasks, decisions and traps.
 > Update its "Now" section before you stop.
 
-C++20 / Vulkan Android NDK app. ARM64-only target (`arm64-v8a`, `minSdk=29`, `targetSdk=34`). No Gradle.
+C++20 / Vulkan Android NDK app. ARM64-only target (`arm64-v8a`, `minSdk=34`, `targetSdk=34`; version and SDK levels live in `scripts/version.env`). No Gradle.
 ADB WiFi device: Dynamic pairing/connect port (e.g., `192.168.0.131:<PORT>`). **Never hardcode ports**; always query via `adb devices` or ask/query at session start (`adb connect 192.168.0.131:<PORT>`).
 
 ## Prerequisites

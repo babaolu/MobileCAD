@@ -137,6 +137,14 @@ set(SOURCES
 
 add_library(mobilecad SHARED ${SOURCES})
 
+# The version shown in Help comes from scripts/version.env, like the APK's
+set(VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/version.env")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VERSION_FILE}")
+file(STRINGS "${VERSION_FILE}" VERSION_LINE REGEX "^VERSION_NAME=")
+string(REPLACE "VERSION_NAME=" "" MOBILECAD_VERSION "${VERSION_LINE}")
+set_source_files_properties(../src/ui/PanelHelp.cpp PROPERTIES
+    COMPILE_DEFINITIONS "MOBILECAD_VERSION=\"${MOBILECAD_VERSION}\"")
+
 # Include directories: source tree first
 target_include_directories(mobilecad PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src
