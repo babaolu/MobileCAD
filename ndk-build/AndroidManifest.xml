@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mobilecad" android:versionCode="3" android:versionName="1.2.0"
+<!-- Shared by the dev and release variants. scripts/package_apk.sh sets the package, label, debuggable
+     flag, version and SDK levels, so don't add them here. The activity class is the same in both. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mobilecad"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.vulkan" android:required="true" />
-    <application android:label="MobileCAD" android:hasCode="true"
-        android:extractNativeLibs="true" android:debuggable="true"
+    <application android:label="@string/app_name" android:hasCode="true"
+        android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="false"
         tools:replace="android:extractNativeLibs">
         <activity android:name="com.mobilecad.MainActivity" android:exported="true"

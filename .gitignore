@@ -1,5 +1,7 @@
 # Build outputs
 build/
+build-release/
+dist/
 .cxx/
 *.o
 *.so

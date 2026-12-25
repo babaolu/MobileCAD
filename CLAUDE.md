@@ -89,6 +89,7 @@ This project is developed directly on a **Samsung Galaxy S23 Ultra** smartphone 
 
 - **Host**: Termux on Samsung Galaxy S23 Ultra (`aarch64-linux-android`)
 - **Compiler**: Clang 17+ (native ARM64 targeting `aarch64-linux-android34`)
+- **Variants**: tests and development use the dev app `com.mobilecad.dev`; `com.mobilecad` is the owner's released app, never test on it (see AGENTS.md)
 - **Binary**: Native ARM64 shared library (`libmobilecad.so` loaded by `com.mobilecad.MainActivity`, a `NativeActivity`)
 - **Deployment**: Direct APK installation via `adb` (connecting over local Wi-Fi debugging with dynamic port)
 
@@ -262,11 +263,11 @@ After installation, confirm:
   ```
 - **Launching MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+  adb shell "am force-stop com.mobilecad.dev; am start -n com.mobilecad.dev/com.mobilecad.MainActivity"
   ```
 - **Stopping MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad"
+  adb shell "am force-stop com.mobilecad.dev"
   ```
 
 ### 2. Real-Time Diagnostics & Logcat Tracing

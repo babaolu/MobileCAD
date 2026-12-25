@@ -136,9 +136,9 @@ target_compile_options(mobilecad PRIVATE
    ```bash
    cd staging && zip -ur ../mobilecad-base.apk lib/arm64-v8a/ && cd ..
    ```
-5. **Align**: `zipalign -v 4 mobilecad-base.apk mobilecad-aligned.apk`
-6. **Sign**: `apksigner sign --ks debug.keystore … mobilecad-aligned.apk`
-7. **Verify**: `apksigner verify mobilecad-aligned.apk`
+5. **Align**: `zipalign -v 4 mobilecad-base.apk mobilecad-dev.apk`
+6. **Sign**: `apksigner sign --ks debug.keystore … mobilecad-dev.apk`
+7. **Verify**: `apksigner verify mobilecad-dev.apk`
 
 ---
 
@@ -269,15 +269,15 @@ cp /tmp/mcad-dex/classes.dex staging/
 
 aapt2 link -I $ANDROID_JAR --manifest staging/AndroidManifest.xml -A staging/assets -o mobilecad-base.apk
 cd staging && zip -ur ../mobilecad-base.apk lib/arm64-v8a/ && cd ..
-zipalign -v 4 mobilecad-base.apk mobilecad-aligned.apk
+zipalign -v 4 mobilecad-base.apk mobilecad-dev.apk
 apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey mobilecad-aligned.apk
-apksigner verify mobilecad-aligned.apk
+  --ks-key-alias androiddebugkey mobilecad-dev.apk
+apksigner verify mobilecad-dev.apk
 
 # ── From Termux (outside PRoot) ──────────────────────────────────
 
-adb install -r /root/AI/MobileCAD/mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+adb install -r /root/AI/MobileCAD/mobilecad-dev.apk
+adb shell "am force-stop com.mobilecad.dev; am start -n com.mobilecad.dev/com.mobilecad.MainActivity"
 adb logcat MobileCAD:* *:S
 ```
 

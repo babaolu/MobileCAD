@@ -24,6 +24,15 @@ bash scripts/build_apk.sh
 ```
 Don't run termux-fix-shebang on tracked scripts.
 
+Both build scripts build only the **dev variant**, which installs beside the released app:
+
+| Variant | Package | Label | Debuggable | Build | Signed with |
+|---|---|---|---|---|---|
+| dev | `com.mobilecad.dev` | MobileCAD Dev | yes | Debug, `build/` | `debug.keystore` |
+| release | `com.mobilecad` | MobileCAD | no | Release, `build-release/` | the owner's release key |
+
+`scripts/package_apk.sh` makes both from the one `ndk-build/AndroidManifest.xml` and sets the package, label and debuggable flag itself. The activity class is `com.mobilecad.MainActivity` in both, so launch the dev app with `com.mobilecad.dev/com.mobilecad.MainActivity`. **Never test on, clear or uninstall `com.mobilecad`: it is the owner's own app.**
+
 On the x86_64 laptop use `scripts/build_laptop.sh [--install]` instead: CI-style NDK cross build + package + 16 KB align + sign (`--install` presses HOME first, then `adb install -r` and launches). It runs `fetch_deps.sh`, signs with `${MOBILECAD_KEYSTORE:-debug.keystore}` and refuses to run without that key (it never generates one).
 
 ## Dependencies
@@ -52,33 +61,17 @@ cmake -S ndk-build -B build \
 # 3. Build .so (with -Wl,-z,max-page-size=16384)
 ninja -C build          # → build/libmobilecad.so
 
-# 4. Generate classes.dex (MUST be done before packaging; hasCode=true requires it)
-rm -rf /tmp/mcad-java /tmp/mcad-classes /tmp/mcad-dex
-mkdir -p /tmp/mcad-java /tmp/mcad-classes /tmp/mcad-dex
-echo 'package com.mobilecad; public class R {}' > /tmp/mcad-java/R.java
-echo 'package com.mobilecad; public class BuildConfig {}' > /tmp/mcad-java/BuildConfig.java
-javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d /tmp/mcad-classes /tmp/mcad-java/*.java 2>/dev/null
-/data/data/com.termux/files/home/android-sdk/build-tools/34.0.0/d8 \
-  --lib "$ANDROID_JAR" --output /tmp/mcad-dex /tmp/mcad-classes/com/mobilecad/*.class
+# 4. Package the dev variant: libc++_shared.so, classes.dex, manifest, assets, alignment (unsigned)
+bash scripts/package_apk.sh dev build mobilecad-dev.apk
 
-# 5. Package APK (staging/ is ephemeral — rm -rf and recreate every time)
-rm -rf staging && mkdir -p staging/lib/arm64-v8a staging/assets
-cp build/libmobilecad.so staging/lib/arm64-v8a/
-# Note: libc++_shared.so must also be 16 KB aligned
-cp build/mcad-tmp/libc++_shared.so staging/lib/arm64-v8a/
-cp -r assets/* staging/assets/
-cp /tmp/mcad-dex/classes.dex staging/
-# ndk-build/AndroidManifest.xml is the canonical manifest tracked in the repo
-aapt2 link -I "$ANDROID_JAR" --manifest ndk-build/AndroidManifest.xml -A staging/assets -o mobilecad-base.apk
-cd staging && zip -ur ../mobilecad-base.apk classes.dex && zip -0 -ur ../mobilecad-base.apk lib/arm64-v8a/ && cd ..
-zipalign -v -P 16 4 mobilecad-base.apk mobilecad-aligned.apk
+# 5. Sign
 apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey mobilecad-aligned.apk
-apksigner verify mobilecad-aligned.apk
+  --ks-key-alias androiddebugkey mobilecad-dev.apk
+apksigner verify mobilecad-dev.apk
 
 # 6. Install + launch
-adb install -r mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+adb install -r mobilecad-dev.apk
+adb shell "am force-stop com.mobilecad.dev; am start -n com.mobilecad.dev/com.mobilecad.MainActivity"
 
 # 7. Verify
 adb logcat -v threadtime | grep MobileCAD:
@@ -183,7 +176,9 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 
 | Script | What it does |
 |--------|-------------|
-| `scripts/build_apk.sh` | Automated end-to-end build, 16 KB realignment, packaging, signing, and auto-install |
+| `scripts/build_apk.sh` | Termux: dev app, automated end-to-end build, 16 KB realignment, packaging, signing, and auto-install |
+| `scripts/build_laptop.sh` | The same on the x86_64 laptop (`--install` to install and launch) |
+| `scripts/package_apk.sh` | Packages a built library as the dev or release variant, aligned and unsigned |
 | `scripts/compile_shaders.sh` | Runs `slangc` over `src/rendering/shaders/*.slang` → `shaders/compiled/*.spv` & `assets/shaders/` |
 | `scripts/build_slang.sh` | Builds Slang from source (interactive, prompts for Enter key) |
 | `scripts/setup_android.sh` | Termux native package install (clang, cmake, ninja, openjdk-17, aapt2, zipalign, apksigner, android-tools) |
@@ -214,11 +209,11 @@ scripts/build_apk.sh                          # Automated one-step build & packa
   ```
 - **Launching MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+  adb shell "am force-stop com.mobilecad.dev; am start -n com.mobilecad.dev/com.mobilecad.MainActivity"
   ```
 - **Stopping MobileCAD**:
   ```bash
-  adb shell "am force-stop com.mobilecad"
+  adb shell "am force-stop com.mobilecad.dev"
   ```
 
 ### 2. Real-Time Diagnostics & Logcat Tracing

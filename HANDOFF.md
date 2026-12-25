@@ -21,7 +21,7 @@ _Last updated: 2026-12-25 (Africa/Lagos)._
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
 - `scripts/build_apk.sh` works in Termux. `release.yml` has not been run yet.
-- The launcher component is `com.mobilecad/.MainActivity`.
+- The launcher component is `com.mobilecad.dev/com.mobilecad.MainActivity`.
 
 ---
 
@@ -106,7 +106,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 - Galaxy S23 Ultra over USB: `adb devices`, then `adb -s <serial>`. In Termux it uses wireless debugging.
 - Laptop: `bash scripts/build_laptop.sh --install`. Termux: `bash scripts/build_apk.sh`.
 - Fake a system cancel: `adb shell input motionevent DOWN|MOVE|CANCEL x y`. Pinch can't be injected.
-- Simulate the OS killing the app: HOME, then `adb shell am kill com.mobilecad`, then relaunch.
+- Simulate the OS killing the app: HOME, then `adb shell am kill com.mobilecad.dev`, then relaunch.
 - Laptop only, outside the repo, in `~/MobileCAD-shots/`: one screenshot folder per task, and `tools/`
   with `mcad_dump.py` (prints any `.mcad`/`.mcadx`), `imgdiff.py` and `dev.sh` (tap helpers).
 

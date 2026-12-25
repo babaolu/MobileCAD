@@ -67,7 +67,7 @@ ninja -C build          # → build/libmobilecad.so
 ```
 
 ### APK ✅
-- **`mobilecad-aligned.apk`** (~926 KB, signed with debug keystore)
+- **`mobilecad-dev.apk`** (~926 KB, signed with debug keystore)
 - **APK contents (verified by `apksigner verify`):**
   - `AndroidManifest.xml` (binary)
   - `resources.arsc`
@@ -115,14 +115,14 @@ cp /tmp/mcad-dex/classes.dex staging/
 
 aapt2 link -I $ANDROID_JAR --manifest staging/AndroidManifest.xml -A staging/assets -o mobilecad-base.apk
 cd staging && zip -ur ../mobilecad-base.apk lib/arm64-v8a/ && cd ..
-zipalign -v 4 mobilecad-base.apk mobilecad-aligned.apk
+zipalign -v 4 mobilecad-base.apk mobilecad-dev.apk
 apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey mobilecad-aligned.apk
-apksigner verify mobilecad-aligned.apk
+  --ks-key-alias androiddebugkey mobilecad-dev.apk
+apksigner verify mobilecad-dev.apk
 
 # 6. Install + launch (from any shell)
-adb install -r mobilecad-aligned.apk
-adb shell "am force-stop com.mobilecad; am start -n com.mobilecad/.MainActivity"
+adb install -r mobilecad-dev.apk
+adb shell "am force-stop com.mobilecad.dev; am start -n com.mobilecad.dev/com.mobilecad.MainActivity"
 
 # 7. Verify
 adb logcat -v threadtime | grep MobileCAD:

@@ -189,7 +189,7 @@ To compile `libmobilecad.so`, generate `classes.dex`, assemble the staging packa
 ./scripts/build_apk.sh
 ```
 
-If an active ADB device is connected (e.g. `adb connect 192.168.0.x:<port>`), `build_apk.sh` automatically installs `mobilecad-aligned.apk` and launches `com.mobilecad/.MainActivity`.
+If an active ADB device is connected (e.g. `adb connect 192.168.0.x:<port>`), `build_apk.sh` automatically installs `mobilecad-dev.apk` and launches it. This development build is called **MobileCAD Dev** (`com.mobilecad.dev`). It installs beside the released app and keeps its own scene and settings.
 
 ### 4. Live Logcat Monitoring
 ```bash
