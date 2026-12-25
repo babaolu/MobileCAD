@@ -51,8 +51,8 @@ CADApp::ShellLayout CADApp::shellLayout() const
     ShellLayout l;
     l.min = ImVec2(uiAreaMin().x - margin, uiAreaMin().y - margin);
     l.max = ImVec2(uiAreaMax().x + margin, uiAreaMax().y + margin);
-    l.topBarBottom = l.min.y + dp(52.0f);
-    l.bottomBarTop = l.max.y - dp(56.0f);
+    l.topBarBottom = l.min.y + std::max(dp(52.0f), touchTarget());
+    l.bottomBarTop = l.max.y - std::max(dp(56.0f), touchTarget() * 48.0f / 44.0f);
     l.fullH = std::max(0.0f, l.bottomBarTop - l.topBarBottom);
     l.halfH = std::min(l.fullH, ImGui::GetIO().DisplaySize.y * 0.45f);
     return l;
@@ -114,7 +114,7 @@ void CADApp::renderImGui()
         // closes the sheet, and finally asks to exit
         m_backPressed = false;
         ImGuiContext& g = *GImGui;
-        if (ImGui::IsPopupOpen("Numeric Keypad"))
+        if (ImGui::IsPopupOpen("Numeric keypad"))
             m_numpadCloseRequested = true;
         else if (m_showKeyboardPopup)
             m_keyboardCloseRequested = true;

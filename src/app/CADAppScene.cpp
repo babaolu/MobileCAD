@@ -792,12 +792,12 @@ void CADApp::applyCsgSubtract()
 
     if (posIndices.empty())
     {
-        m_csgStatus = "Subtract: No +ve solid selected";
+        m_csgStatus = "Subtract: no Solid part selected";
         return;
     }
     if (negIndices.empty())
     {
-        m_csgStatus = "Subtract: No -ve cutter objects in scene";
+        m_csgStatus = "Subtract: no Cut part in the scene";
         return;
     }
 
@@ -903,7 +903,7 @@ void CADApp::applyUnionOrGroup()
 
     if (posIndices.size() < 2)
     {
-        m_csgStatus = "Union/Group requires at least 2 selected +ve objects";
+        m_csgStatus = "Union needs at least 2 selected Solid parts";
         return;
     }
 

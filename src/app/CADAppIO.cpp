@@ -794,6 +794,7 @@ void CADApp::setCustomFileName(const char* name)
 
     strncpy(m_customFileName, sanitized.c_str(), sizeof(m_customFileName) - 1);
     m_customFileName[sizeof(m_customFileName) - 1] = '\0';
+    LOGI("project name: %s", m_customFileName);
 }
 
 }  // namespace app

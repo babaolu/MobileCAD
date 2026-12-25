@@ -175,11 +175,18 @@ bool segmentedTabs(const char* const labels[], int count, int* current, float he
     return changed;
 }
 
+// Labels are centred in equal-width buttons, so they need little room at the sides
+static float rowButtonPadding()
+{
+    return ImGui::GetFontSize() * 0.25f;
+}
+
 ButtonRow::ButtonRow(std::initializer_list<const char*> labels, int perRow) : m_perRow(perRow)
 {
     float widest = 0.0f;
     for (const char* l : labels)
-        widest = std::max(widest, buttonWidth(l));
+        widest = std::max(widest, ImGui::CalcTextSize(l, nullptr, true).x);
+    widest += rowButtonPadding() * 2.0f;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const float avail = ImGui::GetContentRegionAvail().x;
     const auto widthFor = [&](int n)
@@ -193,7 +200,11 @@ bool ButtonRow::button(const char* label)
 {
     if (m_index++ % m_perRow != 0)
         ImGui::SameLine();
-    return ImGui::Button(label, ImVec2(m_width, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                        ImVec2(rowButtonPadding(), ImGui::GetStyle().FramePadding.y));
+    const bool pressed = ImGui::Button(label, ImVec2(m_width, 0.0f));
+    ImGui::PopStyleVar();
+    return pressed;
 }
 
 bool accentButton(const char* label, ImVec2 size)

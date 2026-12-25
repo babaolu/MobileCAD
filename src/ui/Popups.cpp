@@ -31,7 +31,7 @@ void CADApp::renderNumpadPopup()
 {
     if (m_numpadNeedOpen)
     {
-        ImGui::OpenPopup("Numeric Keypad");
+        ImGui::OpenPopup("Numeric keypad");
         m_numpadNeedOpen = false;
     }
 
@@ -48,7 +48,7 @@ void CADApp::renderNumpadPopup()
     ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 
-    if (ImGui::BeginPopupModal("Numeric Keypad", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (ImGui::BeginPopupModal("Numeric keypad", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         keepCurrentWindowOnScreen();
         if (m_numpadCloseRequested)  // BACK key: same as Cancel
@@ -245,7 +245,7 @@ void CADApp::renderKeyboardPopup()
     {
         keepCurrentWindowOnScreen();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + contentW);
-        ImGui::TextUnformatted("Enter Project / Export File Name:");
+        ImGui::TextUnformatted("Name for saving and exporting:");
         ImGui::PopTextWrapPos();
         ImGui::Separator();
 
@@ -286,6 +286,9 @@ void CADApp::renderKeyboardPopup()
                 m_keyboardError.clear();
             }
         };
+
+        // No side padding: the keys are narrow, and "m" and "w" were cut off at Extra large
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, st.FramePadding.y));
 
         // Row 1: Numbers 1-0
         const char row1[] = "1234567890";
@@ -344,6 +347,7 @@ void CADApp::renderKeyboardPopup()
             if (!m_keyboardBuffer.empty())
                 m_keyboardBuffer.pop_back();
         }
+        ImGui::PopStyleVar();
 
         ImGui::Spacing();
         ImGui::Separator();

@@ -74,6 +74,8 @@ void CADApp::onTouchDown(float x0, float y0)
     m_lastTouchX = x0;
     m_lastTouchY = y0;
     m_lastPinchDist = 0.0f;
+    m_cameraAtDown = m_camera;
+    m_sketchAtDown = m_sketchPoints;
 
     if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand && m_swapchain)
     {
@@ -166,8 +168,18 @@ void CADApp::dispatchTap(const utils::math::Ray& ray, float x0, float y0)
     }
 }
 
+// A cancelled touch does nothing: a back swipe reaches the canvas first and has already turned the
+// view, or drawn a freehand line, by the time the system takes it over
 void CADApp::onTouchCancel()
 {
+    if (m_cameraAtDown)
+        m_camera = *m_cameraAtDown;
+    if (m_cameraAtDown && m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand)
+    {
+        m_sketchPoints = m_sketchAtDown;
+        rebuildSketchMesh();
+    }
+    m_cameraAtDown.reset();
     m_activePointers = 0;
     m_lastPinchDist = 0.0f;
     m_maxDragDist = 0.0f;

@@ -1,9 +1,11 @@
 #pragma once
 #include <android/native_window.h>
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -171,10 +173,11 @@ class CADApp
 
     // UI scale: every UI length goes through dp(); effective scale = density scale x user UI size
     float dp(float v) const { return v * m_uiScale; }
-    float touchTarget() const { return dp(44.0f); }  // minimum touch target edge
-    void setDensityScale(float densityScale);        // applied before the next frame
-    void setUiSize(float size);                      // user UI size; saved to ui_prefs.txt
-    void saveUiLayout() const;                       // write imgui.ini (window positions/sizes)
+    // Minimum touch target edge: 44 dp also when the UI size is Small
+    float touchTarget() const { return std::max(dp(44.0f), 44.0f * m_uiConfig.densityScale); }
+    void setDensityScale(float densityScale);  // applied before the next frame
+    void setUiSize(float size);                // user UI size; saved to ui_prefs.txt
+    void saveUiLayout() const;                 // write imgui.ini (window positions/sizes)
 
     // System-bar / display-cutout insets in px (from the host); windows stay inside them
     struct SafeInsets
@@ -222,6 +225,9 @@ class CADApp
     std::unique_ptr<rendering::VulkanContext> m_vkContext;
     std::unique_ptr<rendering::Swapchain> m_swapchain;
     rendering::Camera m_camera;
+    // As they were when the finger went down, to put back if the system cancels the touch
+    std::optional<rendering::Camera> m_cameraAtDown;
+    std::vector<utils::math::Vec3f> m_sketchAtDown;
 
     // onTouchEvent() handlers, one per action, and the per-mode tap dispatch (CADAppInput.cpp)
     void onTouchDown(float x0, float y0);
