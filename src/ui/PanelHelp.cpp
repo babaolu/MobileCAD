@@ -40,8 +40,9 @@ const HelpTopic kTopics[] = {
       {"Turn, move and zoom",
        "Drag with one finger to turn the model, drag with two fingers to move it, and pinch to "
        "zoom."},
-      {"Iso, Top and Front",
-       "These buttons sit under the compass. Right view and Reset view are in View."},
+      {"Fit, Iso, Top and Front",
+       "These buttons sit by the compass. Fit shows all parts without turning the view. The others "
+       "turn the view and then fit. Right view and Reset view are in View."},
       {"Select a part", "Tap it. Tap an empty place to clear the selection."},
       {"Back",
        "The phone's Back closes what is open, in this order: a dialog, Help, the current mode, "
@@ -114,7 +115,8 @@ const HelpTopic kTopics[] = {
        "found by Scan Download. STL and OBJ files are added to the scene as parts."},
       {"Export",
        "STL is for 3D printing, OBJ for other 3D programs, STEP for CAD programs, and DXF for "
-       "2D plans with the 3D model. Exports use the project name and go to Download."},
+       "2D plans with the 3D model. Exports use the project name and go to Download. MobileCAD "
+       "asks before replacing a file, unless you exported it since the app was opened."},
       {"Exit",
        "Asks whether to save. The next start begins with a new scene. Leaving with Home "
        "keeps the scene as it is."}}},
