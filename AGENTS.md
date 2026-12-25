@@ -207,6 +207,7 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 
 ## Phone tests
 
+- MobileCAD on screen means a test is running. The owner relies on this, so never leave it there. The end-of-batch buzz is one long for a pass, three short for a problem.
 - Anything that puts MobileCAD or another app on screen runs through `scripts/on_phone.sh`. Put a whole test (launch, taps, screenshots, logcat) in one command or temporary script, not one `adb` call at a time.
 - A test that needs a popup to stay open must fit in one batch, because each batch ends back in Termux. The scene survives the switch.
 - Before a group of taps, check that MobileCAD is the focused app. If it isn't, stop the batch with an error, because the taps would land in another app.
