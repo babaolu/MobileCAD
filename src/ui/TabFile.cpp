@@ -53,13 +53,13 @@ void CADApp::renderFileTab()
     groupTitle("Export");
     ButtonRow exports({"STL", "OBJ", "STEP", "DXF"}, 4);
     if (exports.button("STL"))
-        exportSTL();
+        requestExport(ExportFormat::Stl);
     if (exports.button("OBJ"))
-        exportOBJ();
+        requestExport(ExportFormat::Obj);
     if (exports.button("STEP"))
-        exportSTEP();
+        requestExport(ExportFormat::Step);
     if (exports.button("DXF"))
-        exportDXF();
+        requestExport(ExportFormat::Dxf);
     if (!m_exportStatus.empty())
         statusText(m_exportStatus);
 

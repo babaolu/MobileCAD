@@ -26,11 +26,10 @@
 namespace app
 {
 
-// Write a project file without ever touching the existing one until the new one is complete:
-// write(<path>.tmp), then rename over path. On any failure the old file stays and the .tmp is
-// removed.
-static bool writeProjectFile(const std::string& path,
-                             const std::function<bool(const std::string&)>& write)
+// Write a project or export file without ever touching the existing one until the new one is
+// complete: write(<path>.tmp), then rename over path. On any failure the old file stays and the
+// .tmp is removed.
+bool writeFileSafely(const std::string& path, const std::function<bool(const std::string&)>& write)
 {
     const std::string tmpPath = path + ".tmp";
     try
@@ -51,262 +50,7 @@ static bool writeProjectFile(const std::string& path,
     return false;
 }
 
-bool CADApp::exportSTL()
-{
-    if (m_objects.empty())
-    {
-        m_exportStatus = "Export error: No geometry";
-        return false;
-    }
-
-    std::vector<Vertex> combinedVertices;
-    std::vector<uint32_t> combinedIndices;
-
-    for (const auto& obj : m_objects)
-    {
-        if (obj.cpuVertices.empty() || obj.cpuIndices.size() < 3)
-            continue;
-
-        uint32_t baseIndex = static_cast<uint32_t>(combinedVertices.size());
-        auto model = obj.getModelMatrix();
-        auto normalMatrix = model.inverted().transposed();
-
-        for (const auto& v : obj.cpuVertices)
-        {
-            Vertex tv = v;
-            utils::math::Vec3f pos{v.position[0], v.position[1], v.position[2]};
-            auto tPos = model * pos;
-            tv.position[0] = tPos.x;
-            tv.position[1] = tPos.y;
-            tv.position[2] = tPos.z;
-
-            utils::math::Vec3f norm{v.normal[0], v.normal[1], v.normal[2]};
-            auto tNorm = normalMatrix.transformDirection(norm).normalized();
-            tv.normal[0] = tNorm.x;
-            tv.normal[1] = tNorm.y;
-            tv.normal[2] = tNorm.z;
-
-            combinedVertices.push_back(tv);
-        }
-
-        for (uint32_t idx : obj.cpuIndices)
-        {
-            combinedIndices.push_back(baseIndex + idx);
-        }
-    }
-
-    if (combinedVertices.empty() || combinedIndices.size() < 3)
-    {
-        m_exportStatus = "Export error: Empty assembly";
-        return false;
-    }
-
-    uint32_t triCount = static_cast<uint32_t>(combinedIndices.size() / 3);
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".stl";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".stl";
-
-    std::remove(downloadPath.c_str());
-    bool ok = io::MeshExporter::exportBinarySTL(downloadPath, combinedVertices, combinedIndices);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported %u tris (%zu parts) -> %s", triCount, m_objects.size(),
-                 downloadPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    LOGI("Primary export to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
-         internalPath.c_str());
-
-    std::remove(internalPath.c_str());
-    ok = io::MeshExporter::exportBinarySTL(internalPath, combinedVertices, combinedIndices);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported %u tris (%zu parts) -> %s", triCount, m_objects.size(),
-                 internalPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    m_exportStatus = "Export failed (check permissions)";
-    LOGE("Failed to export STL to both %s and %s", downloadPath.c_str(), internalPath.c_str());
-    return false;
-}
-
-bool CADApp::exportOBJ()
-{
-    if (m_objects.empty())
-    {
-        m_exportStatus = "Export error: No objects in scene";
-        return false;
-    }
-
-    std::vector<io::MeshExporter::OBJMeshPart> parts;
-    parts.reserve(m_objects.size());
-
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        const auto& obj = m_objects[i];
-        if (obj.cpuVertices.empty() || obj.cpuIndices.size() < 3)
-            continue;
-
-        io::MeshExporter::OBJMeshPart part;
-        part.name = obj.name.empty() ? ("Part_" + std::to_string(i + 1)) : obj.name;
-        part.indices = obj.cpuIndices;
-        part.vertices.reserve(obj.cpuVertices.size());
-
-        auto model = obj.getModelMatrix();
-        auto normalMatrix = model.inverted().transposed();
-
-        for (const auto& v : obj.cpuVertices)
-        {
-            Vertex tv = v;
-            utils::math::Vec3f pos{v.position[0], v.position[1], v.position[2]};
-            auto tPos = model * pos;
-            tv.position[0] = tPos.x;
-            tv.position[1] = tPos.y;
-            tv.position[2] = tPos.z;
-
-            utils::math::Vec3f norm{v.normal[0], v.normal[1], v.normal[2]};
-            auto tNorm = normalMatrix.transformDirection(norm).normalized();
-            tv.normal[0] = tNorm.x;
-            tv.normal[1] = tNorm.y;
-            tv.normal[2] = tNorm.z;
-
-            part.vertices.push_back(tv);
-        }
-
-        parts.push_back(std::move(part));
-    }
-
-    if (parts.empty())
-    {
-        m_exportStatus = "Export error: Empty assembly";
-        return false;
-    }
-
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".obj";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".obj";
-
-    std::remove(downloadPath.c_str());
-    bool ok = io::MeshExporter::exportWavefrontOBJ(downloadPath, parts);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported %zu OBJ parts -> %s", parts.size(),
-                 downloadPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    LOGI("Primary OBJ export to %s failed, falling back to internal storage: %s",
-         downloadPath.c_str(), internalPath.c_str());
-
-    std::remove(internalPath.c_str());
-    ok = io::MeshExporter::exportWavefrontOBJ(internalPath, parts);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported %zu OBJ parts -> %s", parts.size(),
-                 internalPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    m_exportStatus = "OBJ export failed (check permissions)";
-    LOGE("Failed to export OBJ to both %s and %s", downloadPath.c_str(), internalPath.c_str());
-    return false;
-}
-
-bool CADApp::exportSTEP()
-{
-    if (m_objects.empty())
-    {
-        m_exportStatus = "Export error: No objects in scene";
-        return false;
-    }
-
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".step";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".step";
-
-    std::remove(downloadPath.c_str());
-    bool ok = io::StepExporter::exportSTEP(downloadPath, m_objects, m_customFileName);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported ISO STEP -> %s", downloadPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    LOGI("Primary STEP export to %s failed, falling back to internal storage: %s",
-         downloadPath.c_str(), internalPath.c_str());
-
-    std::remove(internalPath.c_str());
-    ok = io::StepExporter::exportSTEP(internalPath, m_objects, m_customFileName);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported ISO STEP -> %s", internalPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    m_exportStatus = "STEP export failed (check permissions)";
-    LOGE("Failed to export STEP to both %s and %s", downloadPath.c_str(), internalPath.c_str());
-    return false;
-}
-
-bool CADApp::exportDXF()
-{
-    if (m_objects.empty())
-    {
-        m_exportStatus = "Export error: No objects in scene";
-        return false;
-    }
-
-    const std::string downloadPath = std::string("/sdcard/Download/") + m_customFileName + ".dxf";
-    const std::string internalPath = m_uiConfig.dataDir + "/" + m_customFileName + ".dxf";
-
-    std::remove(downloadPath.c_str());
-    bool ok = io::ArchFormat::exportDXF(downloadPath, m_objects, m_customFileName);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported AutoCAD DXF -> %s", downloadPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    LOGI("Primary DXF export to %s failed, falling back to internal storage: %s",
-         downloadPath.c_str(), internalPath.c_str());
-
-    std::remove(internalPath.c_str());
-    ok = io::ArchFormat::exportDXF(internalPath, m_objects, m_customFileName);
-    if (ok)
-    {
-        char buf[256];
-        snprintf(buf, sizeof(buf), "Exported AutoCAD DXF -> %s", internalPath.c_str());
-        m_exportStatus = buf;
-        LOGI("%s", buf);
-        return true;
-    }
-
-    m_exportStatus = "DXF export failed (check permissions)";
-    LOGE("Failed to export DXF to both %s and %s", downloadPath.c_str(), internalPath.c_str());
-    return false;
-}
-
-static bool fileExists(const std::string& path)
+bool fileExists(const std::string& path)
 {
     std::error_code ec;
     return std::filesystem::exists(path, ec);
@@ -380,7 +124,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
         return true;
     };
 
-    if (writeProjectFile(downloadPath, write))
+    if (writeFileSafely(downloadPath, write))
         return saved(downloadPath);
 
     LOGI("Primary save to %s failed, falling back to internal storage: %s", downloadPath.c_str(),
@@ -394,7 +138,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
         m_replaceConfirmNeedOpen = true;
         return false;
     }
-    if (writeProjectFile(internalPath, write))
+    if (writeFileSafely(internalPath, write))
         return saved(internalPath);
 
     m_projectStatus =

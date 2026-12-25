@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -393,6 +394,7 @@ struct SessionState
 
     std::string customFileName;
     std::string projectFile;  // last saved or loaded this session
+    std::set<std::string> exportedFiles;
     UiTab tab{UiTab::Parts};
     AddPage addPage{AddPage::Shapes};
     EditPage editPage{EditPage::Size};

@@ -275,6 +275,7 @@ SessionState CADApp::exportSession() const
 
     s.customFileName = m_customFileName;
     s.projectFile = m_projectFile;
+    s.exportedFiles = m_exportedFiles;
     s.tab = m_tab;
     s.addPage = m_addPage;
     s.editPage = m_editPage;
@@ -330,6 +331,7 @@ void CADApp::importSession(const SessionState& s)
 
     setCustomFileName(s.customFileName.c_str());
     m_projectFile = s.projectFile;
+    m_exportedFiles = s.exportedFiles;
     m_tab = s.tab;
     m_addPage = s.addPage;
     m_editPage = s.editPage;

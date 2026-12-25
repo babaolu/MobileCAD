@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -54,10 +55,6 @@ class CADApp
     void setPrimitive(PrimitiveType type);
     void rebuildGeometry();
     void rebuildObjectGeometry(size_t index);
-    bool exportSTL();
-    bool exportOBJ();
-    bool exportSTEP();
-    bool exportDXF();
     // Project saves replace only the session's own file unless replaceConfirmed; see requestSave()
     bool saveWorkspace(bool replaceConfirmed = false);
     bool saveMCADX(bool replaceConfirmed = false);
@@ -321,6 +318,21 @@ class CADApp
     bool saveProject(ProjectFormat format, bool replaceConfirmed);
     void renderReplaceConfirm();
     ProjectFormat m_pendingSave{ProjectFormat::None};
+
+    // Exports (CADAppExport.cpp) ask before replacing a file, unless this session exported it
+    enum class ExportFormat
+    {
+        None,
+        Stl,
+        Obj,
+        Step,
+        Dxf
+    };
+    static const char* exportExtension(ExportFormat format);
+    void requestExport(ExportFormat format);
+    bool exportFile(ExportFormat format, bool replaceConfirmed);
+    std::set<std::string> m_exportedFiles;
+    ExportFormat m_pendingExport{ExportFormat::None};
     bool m_replaceConfirmNeedOpen{false};
 
     // User loads: ask first if there is unsaved work, then replace the scene and its history

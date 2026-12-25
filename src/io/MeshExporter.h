@@ -113,6 +113,12 @@ class MeshExporter
         }
 
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD", "STL export: write error in %s",
+                                filepath.c_str());
+            return false;
+        }
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "STL export: %u triangles successfully written to %s", triangleCount,
                             filepath.c_str());
@@ -200,6 +206,12 @@ class MeshExporter
         }
 
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD", "OBJ export: write error in %s",
+                                filepath.c_str());
+            return false;
+        }
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "OBJ export: %zu triangles written to %s", totalTris, filepath.c_str());
         return true;

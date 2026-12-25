@@ -66,9 +66,8 @@ class StepExporter
         char timeStr[64];
         std::strftime(timeStr, sizeof(timeStr), "%Y-%m-%dT%H:%M:%SZ", &tmBuf);
 
-        std::string fileNameOnly = std::filesystem::path(filepath).filename().string();
-        if (fileNameOnly.empty())
-            fileNameOnly = modelName + ".step";
+        // Not from filepath, which is a temporary file
+        const std::string fileNameOnly = modelName + ".step";
 
         // 1. ISO-10303-21 Header
         file << "ISO-10303-21;\n";
@@ -351,6 +350,12 @@ class StepExporter
         file << "ENDSEC;\n";
         file << "END-ISO-10303-21;\n";
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD", "STEP export: write error in %s",
+                                filepath.c_str());
+            return false;
+        }
 
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "STEP export: %zu solid bodies successfully written to %s",

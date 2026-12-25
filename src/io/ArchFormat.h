@@ -766,6 +766,12 @@ class ArchFormat
         file << "0\nENDSEC\n";
         file << "0\nEOF\n";
         file.close();
+        if (!file)
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD", "DXF export: write error in %s",
+                                filepath.c_str());
+            return false;
+        }
 
         __android_log_print(
             ANDROID_LOG_INFO, "MobileCAD",

@@ -4,6 +4,9 @@
 
 #include <android/log.h>
 
+#include <functional>
+#include <string>
+
 #include "scene/SceneTypes.h"
 #include "utils/math/Vec3.h"
 
@@ -20,5 +23,9 @@ SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& currentC
 // User "UI size" multipliers and their names (UiStyle.cpp); used by prefs and the display panel
 extern const float kUiSizes[4];
 extern const char* const kUiSizeNames[4];
+
+// CADAppIO.cpp
+bool writeFileSafely(const std::string& path, const std::function<bool(const std::string&)>& write);
+bool fileExists(const std::string& path);
 
 }  // namespace app

@@ -667,9 +667,12 @@ void CADApp::renderExitFlow()
 // Confirmation before a project save replaces a file this session neither saved nor loaded
 void CADApp::renderReplaceConfirm()
 {
-    if (m_pendingSave == ProjectFormat::None)
+    const ProjectFormat saveFormat = m_pendingSave;
+    const ExportFormat exportFormat = m_pendingExport;
+    const bool isExport = exportFormat != ExportFormat::None;
+    if (saveFormat == ProjectFormat::None && !isExport)
         return;
-    const char* title = "Replace Project File?";
+    const char* title = isExport ? "Replace Exported File?" : "Replace Project File?";
     if (m_replaceConfirmNeedOpen)
     {
         ImGui::OpenPopup(title);
@@ -684,8 +687,9 @@ void CADApp::renderReplaceConfirm()
                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
     {
         // Closed without a choice (BACK): same as Cancel
-        LOGI("save: replace cancelled");
+        LOGI("%s: replace cancelled", isExport ? "export" : "save");
         m_pendingSave = ProjectFormat::None;
+        m_pendingExport = ExportFormat::None;
         return;
     }
 
@@ -695,7 +699,9 @@ void CADApp::renderReplaceConfirm()
         touchTarget());
     ImGui::PushTextWrapPos(btn.x);
     ImGui::Text("%s%s already exists. Replace it?", m_customFileName,
-                m_pendingSave == ProjectFormat::Mcadx ? ".mcadx" : ".mcad");
+                isExport                             ? exportExtension(exportFormat)
+                : saveFormat == ProjectFormat::Mcadx ? ".mcadx"
+                                                     : ".mcad");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
 
@@ -707,12 +713,14 @@ void CADApp::renderReplaceConfirm()
 
     if (!replace && !cancel)
         return;
-    const ProjectFormat format = m_pendingSave;
     m_pendingSave = ProjectFormat::None;
-    if (replace)
-        saveProject(format, true);
+    m_pendingExport = ExportFormat::None;
+    if (!replace)
+        LOGI("%s: replace cancelled", isExport ? "export" : "save");
+    else if (isExport)
+        exportFile(exportFormat, true);
     else
-        LOGI("save: replace cancelled");
+        saveProject(saveFormat, true);
 }
 
 // Confirmation before a user load drops unsaved work
