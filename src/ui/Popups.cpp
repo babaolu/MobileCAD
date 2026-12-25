@@ -461,7 +461,8 @@ void CADApp::setExitStep(ExitStep step)
                     return;
                 }
                 const std::string name = m_customFileName;
-                if (std::filesystem::exists("/sdcard/Download/" + name + ".mcad") ||
+                const std::string downloadPath = "/sdcard/Download/" + name + ".mcad";
+                if ((fileExists(downloadPath) && !ownedByAnotherApp(downloadPath)) ||
                     std::filesystem::exists(m_uiConfig.dataDir + "/" + name + ".mcad"))
                 {
                     setExitStep(ExitStep::ConfirmOverwrite);
@@ -620,7 +621,8 @@ void CADApp::renderExitFlow()
         else
             ImGui::TextUnformatted(m_projectStatus.c_str());
         ImGui::Dummy(ImVec2(btn.x, 1.0f));
-        if (ImGui::GetTime() - m_exitSavedTime >= 1.5)
+        // A changed file name takes longer to read
+        if (ImGui::GetTime() - m_exitSavedTime >= (arrow != std::string::npos ? 1.5 : 4.0))
             exitNow = true;
         break;
     }

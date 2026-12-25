@@ -337,6 +337,8 @@ class CADApp
     void requestExport(ExportFormat format);
     bool exportFile(ExportFormat format, bool replaceConfirmed);
     std::set<std::string> m_exportedFiles;
+    std::map<std::string, std::string> m_exportedBeside;  // file that can't be replaced -> ours
+    std::string exportDownloadPath(ExportFormat format) const;
     ExportFormat m_pendingExport{ExportFormat::None};
     bool m_replaceConfirmNeedOpen{false};
 

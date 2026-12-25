@@ -110,6 +110,9 @@ const HelpTopic kTopics[] = {
      {{"Save",
        "Save in the top bar uses the format of the open project, or .mcad for a new one. In "
        "File you can choose .mcad or .mcadx."},
+      {"Files from another app or an earlier installation",
+       "Android doesn't let MobileCAD replace these. It saves beside them instead, as name_2, "
+       "name_3 and so on, and tells you the new name. To open one, use Open file..."},
       {"Open",
        "File opens the project with the current name, any file through Open file..., or one "
        "found by Scan Download. STL and OBJ files are added to the scene as parts."},

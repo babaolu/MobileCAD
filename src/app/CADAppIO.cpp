@@ -1,6 +1,8 @@
 #include <android/asset_manager.h>
 #include <android/input.h>
 #include <android/log.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -26,12 +28,56 @@
 namespace app
 {
 
+constexpr size_t kMaxFileName = 127;  // what m_customFileName holds
+
+// 0 if this app may write to an existing file, otherwise errno. Never changes the file.
+static int writeError(const std::string& path)
+{
+    const int fd = open(path.c_str(), O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return errno;
+    close(fd);
+    return 0;
+}
+
+// Android lets an app replace only the files in Download that it created itself. Files from other
+// apps, or from this app before it was uninstalled, can't be replaced or renamed over.
+bool ownedByAnotherApp(const std::string& path)
+{
+    if (!fileExists(path))
+        return false;
+    const int error = writeError(path);
+    return error == EACCES || error == EPERM;
+}
+
+// The first of <name>_2, <name>_3, ... that no file in the folder uses
+std::string freeNameBeside(const std::string& folder, const std::string& name,
+                           const std::string& extension)
+{
+    for (int i = 2;; ++i)
+    {
+        const std::string suffix = "_" + std::to_string(i);
+        const std::string candidate = name.substr(0, kMaxFileName - suffix.size()) + suffix;
+        if (!fileExists(folder + "/" + candidate + extension))
+            return candidate;
+    }
+}
+
+// <path>.tmp, or another name if a file there can't be written (left by an uninstalled copy)
+static std::string temporaryPath(const std::string& path)
+{
+    std::string tmpPath = path + ".tmp";
+    for (int i = 2; i < 10 && fileExists(tmpPath) && writeError(tmpPath) != 0; ++i)
+        tmpPath = path + "." + std::to_string(i) + ".tmp";
+    return tmpPath;
+}
+
 // Write a project or export file without ever touching the existing one until the new one is
 // complete: write(<path>.tmp), then rename over path. On any failure the old file stays and the
 // .tmp is removed.
 bool writeFileSafely(const std::string& path, const std::function<bool(const std::string&)>& write)
 {
-    const std::string tmpPath = path + ".tmp";
+    const std::string tmpPath = temporaryPath(path);
     try
     {
         if (write(tmpPath))
@@ -70,7 +116,8 @@ void CADApp::requestSave(ProjectFormat format)
     const bool ownFile = downloadPath == m_projectFile;
     const bool replacesOther =
         fileExists(downloadPath) || (fileExists(internalPath) && internalPath != m_projectFile);
-    if (!m_objects.empty() && !ownFile && replacesOther)
+    // Nothing to ask when the file can't be replaced: saveProject() then saves beside it
+    if (!m_objects.empty() && !ownFile && replacesOther && !ownedByAnotherApp(downloadPath))
     {
         m_pendingSave = format;
         m_replaceConfirmNeedOpen = true;
@@ -99,14 +146,21 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
     }
 
     const bool mcadx = format == ProjectFormat::Mcadx;
-    const std::string file = std::string(m_customFileName) + (mcadx ? ".mcadx" : ".mcad");
-    const std::string downloadPath = "/sdcard/Download/" + file;
-    const std::string internalPath = m_uiConfig.dataDir + "/" + file;
+    const std::string extension = mcadx ? ".mcadx" : ".mcad";
+    const std::string wantedFile = m_customFileName + extension;
+    const std::string internalPath = m_uiConfig.dataDir + "/" + wantedFile;
 
-    auto write = [this, mcadx](const std::string& path)
+    std::string name = m_customFileName;
+    const bool beside = ownedByAnotherApp("/sdcard/Download/" + wantedFile);
+    if (beside)
+        name = freeNameBeside("/sdcard/Download", name, extension);
+    const std::string file = name + extension;
+    const std::string downloadPath = "/sdcard/Download/" + file;
+
+    auto write = [this, mcadx, &name](const std::string& path)
     {
-        return mcadx ? io::ArchFormat::saveMCADX(path, m_objects, m_customFileName,
-                                                 "MobileCAD User", settledCamera())
+        return mcadx ? io::ArchFormat::saveMCADX(path, m_objects, name, "MobileCAD User",
+                                                 settledCamera())
                      : io::SceneSerializer::saveWorkspace(path, m_objects);
     };
     auto saved = [&](const std::string& path)
@@ -118,9 +172,21 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
         LOGI("%s", buf);
         m_projectFile = path;
         m_dirty = false;
-        showToast(path == downloadPath ? "Saved " + file + " to Download"
-                                       : "Saved " + file + " in the app's own storage",
-                  false);
+        if (path != downloadPath)
+        {
+            showToast("Saved " + wantedFile + " in the app's own storage", false);
+        }
+        else if (beside)
+        {
+            setCustomFileName(name.c_str());  // later saves go to the new file
+            m_projectStatus = "Saved as " + file + ", because the app can't replace " + wantedFile;
+            LOGI("%s", m_projectStatus.c_str());
+            showToast(m_projectStatus, false);
+        }
+        else
+        {
+            showToast("Saved " + file + " to Download", false);
+        }
         return true;
     };
 

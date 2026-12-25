@@ -395,6 +395,7 @@ struct SessionState
     std::string customFileName;
     std::string projectFile;  // last saved or loaded this session
     std::set<std::string> exportedFiles;
+    std::map<std::string, std::string> exportedBeside;
     UiTab tab{UiTab::Parts};
     AddPage addPage{AddPage::Shapes};
     EditPage editPage{EditPage::Size};

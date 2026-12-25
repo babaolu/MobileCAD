@@ -1,5 +1,6 @@
 // Exports: STL, OBJ, STEP and DXF into Download, or into the app's own storage if that fails
 
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -90,15 +91,27 @@ static bool writeOBJ(const std::string& path, const std::vector<SceneObject>& ob
     return io::MeshExporter::exportWavefrontOBJ(path, parts);
 }
 
+// Where an export goes in Download: the file with the project's name, or the one saved beside it
+// earlier in this session because that one can't be replaced
+std::string CADApp::exportDownloadPath(ExportFormat format) const
+{
+    const std::string wanted =
+        "/sdcard/Download/" + std::string(m_customFileName) + exportExtension(format);
+    const auto it = m_exportedBeside.find(wanted);
+    return it == m_exportedBeside.end() ? wanted : it->second;
+}
+
 void CADApp::requestExport(ExportFormat format)
 {
     const std::string file = m_customFileName + std::string(exportExtension(format));
-    const std::string downloadPath = "/sdcard/Download/" + file;
+    const std::string downloadPath = exportDownloadPath(format);
     const std::string internalPath = m_uiConfig.dataDir + "/" + file;
     const bool replacesOther =
         (fileExists(downloadPath) && !m_exportedFiles.contains(downloadPath)) ||
         (fileExists(internalPath) && !m_exportedFiles.contains(internalPath));
-    if (!m_objects.empty() && !m_exportedFiles.contains(downloadPath) && replacesOther)
+    // Nothing to ask when the file can't be replaced: exportFile() then exports beside it
+    if (!m_objects.empty() && !m_exportedFiles.contains(downloadPath) && replacesOther &&
+        !ownedByAnotherApp(downloadPath))
     {
         m_pendingExport = format;
         m_replaceConfirmNeedOpen = true;
@@ -120,10 +133,16 @@ bool CADApp::exportFile(ExportFormat format, bool replaceConfirmed)
 
     const std::string extension = exportExtension(format);
     const std::string file = m_customFileName + extension;
-    const std::string downloadPath = "/sdcard/Download/" + file;
     const std::string internalPath = m_uiConfig.dataDir + "/" + file;
+    const std::string wantedPath = exportDownloadPath(format);
+    std::string downloadPath = wantedPath;
+    const bool beside = ownedByAnotherApp(wantedPath);
+    if (beside)
+        downloadPath = "/sdcard/Download/" +
+                       freeNameBeside("/sdcard/Download", m_customFileName, extension) + extension;
+    const std::string modelName = std::filesystem::path(downloadPath).stem().string();
 
-    auto write = [this, format](const std::string& path)
+    auto write = [this, format, &modelName](const std::string& path)
     {
         switch (format)
         {
@@ -132,9 +151,9 @@ bool CADApp::exportFile(ExportFormat format, bool replaceConfirmed)
         case ExportFormat::Obj:
             return writeOBJ(path, m_objects);
         case ExportFormat::Step:
-            return io::StepExporter::exportSTEP(path, m_objects, m_customFileName);
+            return io::StepExporter::exportSTEP(path, m_objects, modelName);
         case ExportFormat::Dxf:
-            return io::ArchFormat::exportDXF(path, m_objects, m_customFileName);
+            return io::ArchFormat::exportDXF(path, m_objects, modelName);
         case ExportFormat::None:
             break;
         }
@@ -146,6 +165,14 @@ bool CADApp::exportFile(ExportFormat format, bool replaceConfirmed)
         m_exportStatus = "Exported " + std::to_string(m_objects.size()) + " parts (" +
                          std::to_string(triangles) + " triangles) -> " + path;
         LOGI("%s", m_exportStatus.c_str());
+        if (beside && path == downloadPath)
+        {
+            m_exportedBeside["/sdcard/Download/" + file] = path;
+            m_exportStatus = "Saved as " + std::filesystem::path(path).filename().string() +
+                             ", because the app can't replace " +
+                             std::filesystem::path(wantedPath).filename().string();
+            LOGI("%s", m_exportStatus.c_str());
+        }
         return true;
     };
 

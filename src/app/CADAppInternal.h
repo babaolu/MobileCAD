@@ -27,5 +27,8 @@ extern const char* const kUiSizeNames[4];
 // CADAppIO.cpp
 bool writeFileSafely(const std::string& path, const std::function<bool(const std::string&)>& write);
 bool fileExists(const std::string& path);
+bool ownedByAnotherApp(const std::string& path);
+std::string freeNameBeside(const std::string& folder, const std::string& name,
+                           const std::string& extension);
 
 }  // namespace app
