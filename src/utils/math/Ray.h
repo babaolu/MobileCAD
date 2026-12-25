@@ -21,18 +21,22 @@ struct Ray
         float ndcX = (2.0f * screenX / screenW) - 1.0f;
         float ndcY = (2.0f * screenY / screenH) - 1.0f;
 
-        Mat4f invViewProj = viewProj.inverted();
+        // In double: over a long view distance the float inverse is off by more than a pixel
+        Mat4<double> wide;
+        for (int row = 0; row < 4; ++row)
+            for (int col = 0; col < 4; ++col)
+                wide(row, col) = static_cast<double>(viewProj(row, col));
+        const Mat4<double> invViewProj = wide.inverted();
 
-        // Vulkan near depth is 0.0, far depth is 1.0
-        Vec3f nearNdc{ndcX, ndcY, 0.0f};
-        Vec3f farNdc{ndcX, ndcY, 1.0f};
-
-        Vec3f worldNear = invViewProj * nearNdc;
-        Vec3f worldFar = invViewProj * farNdc;
+        // Depth is reversed: 1 at the near plane, 0 at the far plane
+        const Vec3<double> worldNear = invViewProj * Vec3<double>{ndcX, ndcY, 1.0};
+        const Vec3<double> worldFar = invViewProj * Vec3<double>{ndcX, ndcY, 0.0};
+        const Vec3<double> dir = (worldFar - worldNear).normalized();
 
         Ray ray;
-        ray.origin = worldNear;
-        ray.dir = (worldFar - worldNear).normalized();
+        ray.origin = {static_cast<float>(worldNear.x), static_cast<float>(worldNear.y),
+                      static_cast<float>(worldNear.z)};
+        ray.dir = {static_cast<float>(dir.x), static_cast<float>(dir.y), static_cast<float>(dir.z)};
         return ray;
     }
 

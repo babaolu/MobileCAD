@@ -75,9 +75,7 @@ float CADApp::sheetTargetHeight(const ShellLayout& l) const
 void CADApp::updateViewShift(const ShellLayout& l)
 {
     // At full height the model is hidden, so the shift stays as it is at half height
-    const float sheetH =
-        std::min(m_sheetDragging ? m_sheetH : sheetTargetHeight(l), l.halfH) + m_modeBarH;
-    const float middle = (l.topBarBottom + l.bottomBarTop - sheetH) * 0.5f;
+    const float middle = (l.topBarBottom + l.bottomBarTop - settledCoveredHeight(l)) * 0.5f;
     const float target = middle - ImGui::GetIO().DisplaySize.y * 0.5f;
     m_viewShiftY = m_viewShiftSet ? ease(m_viewShiftY, target) : target;
     m_viewShiftSet = true;
@@ -136,6 +134,7 @@ void CADApp::renderImGui()
 
     const ShellLayout l = shellLayout();
     updateViewShift(l);  // before the overlays, so that they match this frame's picture
+    updateCamera(l);
     renderCaliperOverlay();
     renderArchBlueprintOverlay();
 
@@ -421,40 +420,79 @@ void CADApp::renderTabContent(float height)
     ImGui::EndChild();
 }
 
-// Iso, Top and Front below the compass, or beside it when the sheet leaves little height
-void CADApp::renderViewButtons(const ShellLayout& l)
+CADApp::ViewButtons CADApp::viewButtons(const ShellLayout& l, float bottom) const
 {
+    constexpr int kCount = 4;
     ImVec2 c;
     float r = 0.0f;
     compassRect(&c, &r);
-    const ImVec2 btn(dp(56.0f), touchTarget());
+    const float btnW = dp(56.0f);
+    const float btnH = touchTarget();
     const float gap = dp(6.0f);
-    const float bottom = l.bottomBarTop - m_sheetH - m_modeBarH;
+
+    ViewButtons v;
     if (c.y + r + gap > bottom)
-        return;  // the sheet covers this area
+        return v;  // the sheet covers this area
+    auto place = [&](int columns)
+    {
+        const int rows = kCount / columns;
+        v.columns = columns;
+        v.size = ImVec2(btnW * static_cast<float>(columns) + gap * static_cast<float>(columns - 1),
+                        btnH * static_cast<float>(rows) + gap * static_cast<float>(rows - 1));
+    };
+    place(1);
+    if (c.y + r + gap + v.size.y + gap <= bottom)
+    {
+        v.pos = ImVec2(c.x + r - v.size.x, c.y + r + gap);  // under the compass
+    }
+    else
+    {
+        // Left of the compass: one row, or two where the screen is too narrow for it
+        place(kCount);
+        if (c.x - r - gap - v.size.x < l.min.x + gap)
+            place(2);
+        v.pos = ImVec2(c.x - r - gap - v.size.x, c.y - r);
+        if (v.columns == kCount)
+            v.pos.y = c.y - v.size.y * 0.5f;
+    }
+    v.blockMin = ImVec2(std::min(v.pos.x, c.x - r), std::min(v.pos.y, c.y - r));
+    v.blockMax = ImVec2(c.x + r, std::max(v.pos.y + v.size.y, c.y + r));
+    if (v.blockMax.y + gap > bottom)
+        return {};
+    return v;
+}
+
+void CADApp::renderViewButtons(const ShellLayout& l)
+{
+    const ViewButtons v = viewButtons(l, l.bottomBarTop - m_sheetH - m_modeBarH);
+    if (v.columns == 0)
+        return;
     renderCompassGizmo();
 
-    const bool column = c.y + r + (btn.y + gap) * 3.0f + gap <= bottom;
-    const ImVec2 size = column ? ImVec2(btn.x, btn.y * 3.0f + gap * 2.0f)
-                               : ImVec2(btn.x * 3.0f + gap * 2.0f, btn.y);
-    ImGui::SetNextWindowPos(column ? ImVec2(c.x + r - size.x, c.y + r + gap)
-                                   : ImVec2(c.x - r - gap - size.x, c.y - size.y * 0.5f));
-    ImGui::SetNextWindowSize(size);
+    const float gap = dp(6.0f);
+    ImGui::SetNextWindowPos(v.pos);
+    ImGui::SetNextWindowSize(v.size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
     if (ImGui::Begin("##ViewButtons", nullptr, kShellFlags))
     {
-        if (ImGui::Button("Iso", btn))
-            m_camera.setViewIso();
-        if (!column)
-            ImGui::SameLine();
-        if (ImGui::Button("Top", btn))
-            m_camera.setViewTop();
-        if (!column)
-            ImGui::SameLine();
-        if (ImGui::Button("Front", btn))
-            m_camera.setViewFront();
+        struct ViewButton
+        {
+            const char* label;
+            ViewDirection direction;
+        };
+        constexpr ViewButton kButtons[] = {{"Fit", ViewDirection::Current},
+                                           {"Iso", ViewDirection::Iso},
+                                           {"Top", ViewDirection::Top},
+                                           {"Front", ViewDirection::Front}};
+        for (int i = 0; i < IM_ARRAYSIZE(kButtons); ++i)
+        {
+            if (i % v.columns != 0)
+                ImGui::SameLine();
+            if (ImGui::Button(kButtons[i].label, ImVec2(dp(56.0f), touchTarget())))
+                requestView(kButtons[i].direction);
+        }
     }
     ImGui::End();
     ImGui::PopStyleVar(3);

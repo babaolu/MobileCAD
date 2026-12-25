@@ -1162,6 +1162,7 @@ void CADApp::addWallChainPoint(const utils::math::Vec3f& pt)
     rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
 
     m_wallChainPoints.push_back(pt);
+    requestFitIfHidden(m_objects.size() - 1);
 
     char buf[128];
     snprintf(buf, sizeof(buf), "Wall spawned: L=%.2f m, T=%.2f m, H=%.2f m", spanLen,

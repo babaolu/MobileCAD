@@ -241,7 +241,7 @@ SessionState CADApp::exportSession() const
     s.undoStack = m_undoStack;
     s.redoStack = m_redoStack;
     s.selectedIndex = m_selectedIndex;
-    s.camera = m_camera;
+    s.camera = settledCamera();
 
     s.sketchPoints = m_sketchPoints;
     s.mode = m_mode;
@@ -295,6 +295,7 @@ void CADApp::importSession(const SessionState& s)
     {
         m_selectedIndex = m_objects.empty() ? -1 : static_cast<int>(m_objects.size() - 1);
     }
+    stopCameraMove();
     m_camera = s.camera;
 
     m_sketchPoints = s.sketchPoints;

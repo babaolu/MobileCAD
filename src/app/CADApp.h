@@ -229,6 +229,35 @@ class CADApp
     std::optional<rendering::Camera> m_cameraAtDown;
     std::vector<utils::math::Vec3f> m_sketchAtDown;
 
+    // Camera moves (CADAppView.cpp). Requests are carried out by updateCamera(), before anything of
+    // the frame is drawn, so that the picture, the overlays and picking always agree.
+    enum class ViewDirection
+    {
+        Current,
+        Iso,
+        Top,
+        Front,
+        Right
+    };
+    enum class FitRequest
+    {
+        None,
+        IfHidden,
+        Always
+    };
+    void requestView(ViewDirection direction);  // turn that way and fit all parts
+    // Fit all parts, but only if one of those from `firstPart` on isn't fully visible
+    void requestFitIfHidden(size_t firstPart);
+    void stopCameraMove();
+    rendering::Camera settledCamera() const;  // where the current move ends
+    FitRequest m_fitRequest{FitRequest::None};
+    ViewDirection m_fitDirection{ViewDirection::Current};
+    size_t m_fitFirstPart{0};
+    int m_fitDelay{0};
+    rendering::Camera m_cameraMoveFrom;
+    std::optional<rendering::Camera> m_cameraMoveTo;
+    float m_cameraMoveTime{0.0f};
+
     // onTouchEvent() handlers, one per action, and the per-mode tap dispatch (CADAppInput.cpp)
     void onTouchDown(float x0, float y0);
     void onTouchPointerDown(int32_t pointerCount, float x0, float y0, float x1, float y1);
@@ -404,6 +433,20 @@ class CADApp
     // m_viewShiftY px below the screen centre (negative: above). Never saved.
     utils::math::Mat4f screenMatrix() const;  // world to screen, with the shift
     void updateViewShift(const ShellLayout& l);
+    float settledCoveredHeight(const ShellLayout& l) const;
+    void updateCamera(const ShellLayout& l);
+    void startFit(const ShellLayout& l);
+    bool partsFullyVisible(const ShellLayout& l, size_t first) const;
+    // Place of the compass and the view buttons in the area that ends at `bottom`
+    struct ViewButtons
+    {
+        int columns{0};  // 0: no room, both are hidden
+        ImVec2 pos;
+        ImVec2 size;
+        ImVec2 blockMin;  // around the compass and the buttons
+        ImVec2 blockMax;
+    };
+    ViewButtons viewButtons(const ShellLayout& l, float bottom) const;
     float m_viewShiftY{0.0f};
     bool m_viewShiftSet{false};
 

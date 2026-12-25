@@ -32,9 +32,10 @@ void CADApp::renderAddTab()
     }
 }
 
-// The part just added is selected; show its sizes
+// The part just added is selected; show it and its sizes
 void CADApp::editNewPart()
 {
+    requestFitIfHidden(m_objects.size() - 1);
     m_editPage = EditPage::Size;
     openTab(UiTab::Edit);
 }
@@ -182,7 +183,7 @@ void CADApp::renderBuildingPage()
     groupTitle("Blueprint");
     if (wrapCheckbox("Show floor plan outlines and sizes", &m_archBlueprintMode) &&
         m_archBlueprintMode)
-        m_camera.setViewTop();
+        requestView(ViewDirection::Top);
     ImGui::TextDisabled("Turning it on switches to the Top view.");
 }
 
@@ -195,7 +196,7 @@ void CADApp::renderSketchPage()
 {
     modeButton(ToolMode::Sketch, "Start sketching", "Stop sketching");
     if (fillButton("Top view"))
-        m_camera.setViewTop();
+        requestView(ViewDirection::Top);
 
     const char* toolNames[] = {"Polyline",       "Freehand",          "Smooth curve",
                                "Wave (stamp)",   "Circle (stamp)",    "Ellipse (stamp)",

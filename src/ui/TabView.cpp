@@ -19,9 +19,9 @@ void CADApp::renderViewTab()
 {
     ButtonRow camera({"Right view", "Reset view"});
     if (camera.button("Right view"))
-        m_camera.setViewRight();
+        requestView(ViewDirection::Right);
     if (camera.button("Reset view"))
-        m_camera.resetView();
+        requestView(ViewDirection::Iso);
 
     groupTitle("Measure");
     renderMeasureControls();

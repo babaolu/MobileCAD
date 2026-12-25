@@ -12,13 +12,18 @@ namespace rendering
 class Camera
 {
    public:
+    // Far enough out to show a 100 m scene in the narrow part of the screen a half-open sheet
+    // leaves
+    static constexpr float kMinDistance = 0.5f;
+    static constexpr float kMaxDistance = 1500.0f;
+
     utils::math::Vec3f m_target{0.0f, 0.0f, 0.0f};
     float m_yaw{0.785398f};    // 45 deg in radians
     float m_pitch{0.523599f};  // 30 deg in radians
     float m_distance{4.0f};
     float m_fovY{0.785398f};  // 45 deg in radians
     float m_zNear{0.1f};
-    float m_zFar{100.0f};
+    float m_zFar{5000.0f};  // depth is reversed, so a far plane this far costs no precision
 
     Camera() = default;
 
@@ -45,15 +50,17 @@ class Camera
     void zoom(float scaleFactor) noexcept
     {
         m_distance *= scaleFactor;
-        m_distance = std::clamp(m_distance, 0.5f, 100.0f);
+        m_distance = std::clamp(m_distance, kMinDistance, kMaxDistance);
     }
 
+    // Where an empty scene is looked at, with the default m_distance
+    static utils::math::Vec3f defaultTarget() noexcept { return {0.0f, 0.5f, 0.0f}; }
+
+    // These set the direction only; CADApp::requestView() then fits the parts
     void setViewIso() noexcept
     {
-        m_target = utils::math::Vec3f(0.0f, 0.5f, 0.0f);
         m_yaw = 0.785398f;    // 45 deg
         m_pitch = 0.523599f;  // 30 deg
-        m_distance = 4.0f;
     }
 
     void setViewTop() noexcept
@@ -73,8 +80,6 @@ class Camera
         m_yaw = 1.570796f;
         m_pitch = 0.0f;
     }
-
-    void resetView() noexcept { setViewIso(); }
 
     void pan(float deltaX, float deltaY, float viewportHeight) noexcept
     {

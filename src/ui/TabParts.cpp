@@ -139,6 +139,7 @@ void CADApp::duplicateSelectedPart()
         m_objects.push_back(std::move(dup));
         m_selectedIndex = static_cast<int>(m_objects.size() - 1);
         rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
+        requestFitIfHidden(m_objects.size() - 1);
     }
 }
 

@@ -74,6 +74,7 @@ void CADApp::onTouchDown(float x0, float y0)
     m_lastTouchX = x0;
     m_lastTouchY = y0;
     m_lastPinchDist = 0.0f;
+    stopCameraMove();  // the finger takes over from here
     m_cameraAtDown = m_camera;
     m_sketchAtDown = m_sketchPoints;
 

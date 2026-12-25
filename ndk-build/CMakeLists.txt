@@ -106,6 +106,7 @@ set(SOURCES
     ../src/app/CADAppScene.cpp
     ../src/app/CADAppIO.cpp
     ../src/app/CADAppInput.cpp
+    ../src/app/CADAppView.cpp
     ../src/scene/BimRules.cpp
     ../src/ui/UiWidgets.cpp
     ../src/ui/UiControls.cpp

@@ -221,7 +221,7 @@ void CADApp::initGraphicsPipeline()
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depthStencil.depthTestEnable = VK_TRUE;
     depthStencil.depthWriteEnable = VK_TRUE;
-    depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    depthStencil.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;  // reversed depth
     depthStencil.depthBoundsTestEnable = VK_FALSE;
     depthStencil.stencilTestEnable = VK_FALSE;
 
@@ -561,7 +561,7 @@ void CADApp::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIn
 
     std::array<VkClearValue, 2> clearValues{};
     clearValues[0].color = {{0.08f, 0.15f, 0.28f, 1.0f}};
-    clearValues[1].depthStencil = {1.0f, 0};
+    clearValues[1].depthStencil = {0.0f, 0};  // reversed depth: 0 is the far plane
     renderPassInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
     renderPassInfo.pClearValues = clearValues.data();
 
@@ -750,6 +750,9 @@ void CADApp::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIn
         auto model = obj.getModelMatrix();
         PushConstantData pcData{};
         pcData.mvp = viewProj * model;
+        // A little nearer than the faces they lie on, which would otherwise show through as dashes
+        for (int col = 0; col < 4; ++col)
+            pcData.mvp(2, col) *= 1.0005f;
         VkBuffer vertexBuffers[] = {meshToDraw->getVertexBuffer()};
         VkDeviceSize offsets[] = {0};
         vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);

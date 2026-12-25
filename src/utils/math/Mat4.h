@@ -88,15 +88,17 @@ struct Mat4
         return result;
     }
 
-    // Perspective projection (Vulkan clip space: +Y down, depth [0, 1])
+    // Perspective projection (Vulkan clip space: +Y down). Depth is reversed: 1 at zNear, 0 at
+    // zFar. Together with a float depth buffer this keeps the precision even over the whole
+    // distance.
     static Mat4 perspective(T fovyRad, T aspect, T zNear, T zFar) noexcept
     {
         Mat4 result{};
         T tanHalfFovy = std::tan(fovyRad / T(2));
         result(0, 0) = T(1) / (aspect * tanHalfFovy);
-        result(1, 1) = -T(1) / tanHalfFovy;    // Vulkan +Y is down
-        result(2, 2) = zFar / (zNear - zFar);  // Vulkan [0, 1] depth
-        result(2, 3) = (zFar * zNear) / (zNear - zFar);
+        result(1, 1) = -T(1) / tanHalfFovy;  // Vulkan +Y is down
+        result(2, 2) = zNear / (zFar - zNear);
+        result(2, 3) = (zFar * zNear) / (zFar - zNear);
         result(3, 2) = T(-1);
         result(3, 3) = T(0);
         return result;

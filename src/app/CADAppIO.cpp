@@ -362,7 +362,7 @@ bool CADApp::saveProject(ProjectFormat format, bool replaceConfirmed)
     auto write = [this, mcadx](const std::string& path)
     {
         return mcadx ? io::ArchFormat::saveMCADX(path, m_objects, m_customFileName,
-                                                 "MobileCAD User", m_camera)
+                                                 "MobileCAD User", settledCamera())
                      : io::SceneSerializer::saveWorkspace(path, m_objects);
     };
     auto saved = [&](const std::string& path)
@@ -441,6 +441,7 @@ bool CADApp::loadScene(const std::string& filepath)
     replaceScene(std::move(objects));
     m_projectStatus = "Loaded " + std::to_string(m_objects.size()) + " parts <- " + filepath;
     LOGI("%s", m_projectStatus.c_str());
+    requestFitIfHidden(0);
     return true;
 }
 
@@ -562,7 +563,9 @@ bool CADApp::loadProject(const LoadRequest& request)
                 continue;
             }
             replaceScene(std::move(objects));
+            stopCameraMove();
             m_camera = camera;
+            requestFitIfHidden(0);
         }
         catch (const std::exception& e)  // a damaged file can ask for absurd sizes
         {
@@ -711,6 +714,7 @@ bool CADApp::importMeshFile(const std::string& filepath)
 
     m_objects.push_back(std::move(newObj));
     m_selectedIndex = static_cast<int>(m_objects.size() - 1);
+    requestFitIfHidden(m_objects.size() - 1);
 
     uint32_t numTris = static_cast<uint32_t>(m_objects.back().cpuIndices.size() / 3);
     char outBuf[256];
