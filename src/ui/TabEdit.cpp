@@ -35,7 +35,7 @@ void CADApp::renderEditTab()
             renderSizePage(idx);
         break;
     case EditPage::Position:
-        drawVec3Control("Position", objectTarget(idx, &SceneObject::position), 0.05f, -5.0f, 5.0f,
+        drawVec3Control("Position", objectTarget(idx, &SceneObject::position), 0.05f, -50.0f, 50.0f,
                         0.0f);
         drawVec3Control("Rotation (deg)", objectTarget(idx, &SceneObject::rotationDeg), 1.0f,
                         -180.0f, 180.0f, 0.0f);
