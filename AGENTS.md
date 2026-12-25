@@ -125,7 +125,9 @@ src/
 │   ├── CADApp.cpp                            # Core: ctor/dtor, init, cleanup, undo/redo history, session export/import, autosave
 │   ├── CADAppRender.cpp                      # Vulkan setup (swapchain, render pass, pipelines), drawFrame, recordCommandBuffer, resize
 │   ├── CADAppScene.cpp                       # Geometry rebuilds, materials, CSG, sketch extrude/revolve, wall chain
-│   ├── CADAppIO.cpp                          # STL/OBJ/STEP/DXF export, .mcad/.mcadx save/load, mesh import
+│   ├── CADAppIO.cpp                          # .mcad/.mcadx save/load, safe file writing, mesh import
+│   ├── CADAppExport.cpp                      # STL/OBJ/STEP/DXF export, ask before replacing
+│   ├── CADAppView.cpp                        # Fit, view directions, eased camera moves
 │   ├── CADAppInput.cpp                       # onTouchEvent: per-action handlers + per-mode tap dispatch
 │   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
 ├── scene/
@@ -156,8 +158,9 @@ src/
 │   ├── Swapchain.{h,cpp}                     # VkSwapchainKHR & D32_SFLOAT depth buffer (recreated on resize)
 │   ├── Pipeline.{h,cpp}                      # SPIR-V module loading from APK assets or fallback filesystem
 │   ├── Camera.h                              # Spherical Arcball camera (orbit/pan/zoom, multi-touch & S-Pen)
+│   ├── ViewFit.h                             # fitCamera(): camera that shows a set of points inside a screen window
 │   └── shaders/*.slang                        # Slang shader sources (simple.vert.slang, simple.frag.slang)
-└── utils/math/{Vec3,Mat4}.h                  # Custom 3D vector & matrix math (Vulkan right-handed NDC)
+└── utils/math/{Vec3,Mat4}.h                  # Custom 3D vector & matrix math (Vulkan right-handed NDC, reversed depth)
 
 ndk-build/
 ├── CMakeLists.txt                            # Primary CMake entry (vk_video copy, compiler-rt flags, 16KB alignment)

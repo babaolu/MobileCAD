@@ -15,8 +15,8 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-25 (Africa/Lagos)._
 
-**Task I (fit, limits, undo, exports, project name) is in progress on main.** Evidence:
-`~/MobileCAD-shots/I/` on the laptop.
+**Task I (fit, limits, undo, exports, project name) is finished on main.** Evidence:
+`~/MobileCAD-shots/I/` on the laptop. Next is G, which waits for the owner.
 
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
@@ -49,6 +49,7 @@ owner: clear the GitHub Actions billing lock and create the secret.
 | F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
 | H. Speed and loading | Debug at `-O2` (Door Wall step 34 ms to 8 ms), swapchain follows the surface, loads ask first and clear undo, "Open file..." picker |
 | D2. New interface | Top bar, tabs, sheet and mode bar replace the menu window; the model stays in view; floorplan and DXF fixes |
+| I. Fit, undo, exports | Fit button and fitted views, 100 m scenes, positions to 50 m, one undo step per colour drag, exports ask and never damage the old file, project name survives Android closing the app |
 
 ---
 
@@ -66,6 +67,12 @@ owner: clear the GitHub Actions billing lock and create the secret.
   through `CADApp::setMode()`.
 - **The view shift never enters the GPU matrix or a file.** The shader derives lighting from clip
   coordinates, so the viewport moves instead. Picking and overlays use `screenMatrix()`.
+- **Reversed depth:** 1 at the near plane, 0 at the far plane, compare `GREATER_OR_EQUAL`, clear to 0. It keeps
+  small parts steady in a 100 m scene; don't switch it back.
+- **Camera moves happen in `updateCamera()`,** before the overlays are drawn, so picture, overlays and
+  taps always use the same camera.
+- **The project name record** (`files/autosave.mcad.name`) is optional: a missing or damaged one is ignored
+  and the scene still loads. An explicit Exit removes it.
 - **Accent colour** only for the main action, the active tab and the selected row; danger only for Delete,
   Discard and Exit.
 - **Numpad and control callbacks** resolve their target when applied. Never store pointers to locals or
@@ -78,9 +85,10 @@ owner: clear the GitHub Actions billing lock and create the secret.
 - Java code: no anonymous or inner classes, use named static nested ones. javac 21 plus the d8 in build-tools 34 crashes on them.
 - **Device tests need the phone to themselves.** Test input once went into another app's chat. Check that
   MobileCAD or its picker is in front before every tap or typed text, and clear text fields before typing.
+  Check `mCurrentFocus` too: the notification shade doesn't change `topResumed`, and a test tap once moved
+  the owner's brightness slider in it.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
 - `build_laptop.sh` runs 2 compile jobs (`MOBILECAD_JOBS`): 8 ran the 7 GB laptop out of memory.
-- Exports replace an existing file of the same name in Download without asking. Check the project name first.
 - Never uninstall the app and never generate a new debug key: either one can cost the app's saved data.
 - Don't edit `external/`; it is fetched and pinned.
 - Hit-test ImGui windows with `NoMouseInputs`, not `NoInputs`: the latter includes the `NoNav` bits, which

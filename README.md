@@ -99,7 +99,7 @@ adb shell "am start -n com.mobilecad/.MainActivity"
 ### Custom 3D Math & Arcball Camera
 - **Vulkan NDC Clip Space**: Custom header-only math library (`Vec3<T>`, `Mat4<T>`) designed strictly for Vulkan right-handed clip space:
   - Inverted Y-axis ($+Y$ down: $M_{1,1} = -\frac{1}{\tan(\text{fovy}/2)}$).
-  - Depth range normalized to $[0, 1]$ ($M_{2,2} = \frac{zFar}{zNear - zFar}$, $M_{2,3} = \frac{zFar \cdot zNear}{zNear - zFar}$).
+  - Reversed depth, $1$ at the near plane and $0$ at the far plane ($M_{2,2} = \frac{zNear}{zFar - zNear}$, $M_{2,3} = \frac{zFar \cdot zNear}{zFar - zNear}$), compared with `GREATER_OR_EQUAL`. With a float buffer this keeps small parts free of flicker in a 100 m scene.
   - Canonical row-major matrix memory layout matching shader `row_major float4x4`.
 - **Spherical CAD Arcball Camera**:
   - **Single-Finger / S-Pen Orbit**: Incremental azimuth (yaw) and elevation (pitch) rotation, clamped to $[-1.48, 1.48]$ radians to prevent gimbal lock.

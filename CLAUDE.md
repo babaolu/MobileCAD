@@ -19,7 +19,7 @@ MobileCAD is a native Android CAD application built with C++20 and Vulkan 1.4 us
 - **Build System**: CMake 3.20+ + Ninja (`ndk-build/CMakeLists.txt`), automated by `scripts/build_apk.sh` — no Gradle
 - **NDK**: r26+ with Clang toolchain, android_native_app_glue
 - **Language**: C++20 (`-std=c++20`, Allman style, RAII)
-- **Math**: Custom `Vec3`, `Mat4` (Vulkan right-handed NDC: +Y down, [0, 1] depth)
+- **Math**: Custom `Vec3`, `Mat4` (Vulkan right-handed NDC: +Y down, reversed depth: 1 at the near plane, 0 at the far plane)
 - **Page Alignment**: Strict 16 KB (`-Wl,-z,max-page-size=16384`, `zipalign -P 16 4`)
 
 ## Architecture Support
@@ -202,7 +202,7 @@ clang-format --dry-run --Werror src/**/*.cpp src/**/*.h
 
 4. **Swapchain**: Wraps `VkSwapchainKHR`, manages image acquisition, and allocates a dedicated `VK_FORMAT_D32_SFLOAT` hardware depth image and image view. Recreated cleanly on resize.
 
-5. **Camera**: Spherical Arcball camera managing yaw, pitch, distance, and 3D target position. Computes right-handed Vulkan view and projection matrices (+Y down, [0, 1] depth).
+5. **Camera**: Spherical Arcball camera managing yaw, pitch, distance, and 3D target position. Computes right-handed Vulkan view and projection matrices (+Y down, reversed depth: 1 at the near plane, 0 at the far plane).
 
 6. **Pipeline**: Loads SPIR-V from APK assets via `AAssetManager` with filesystem fallback, and creates shader modules.
 
