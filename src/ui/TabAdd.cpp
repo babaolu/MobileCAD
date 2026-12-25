@@ -43,6 +43,8 @@ void CADApp::editNewPart()
 void CADApp::addShape(PrimitiveType type)
 {
     pushUndoState();
+    for (auto& o : m_objects)
+        o.isSelected = false;
     SceneObject newObj;
     newObj.name = "Part_" + std::to_string(m_objects.size() + 1);
     newObj.primitiveType = type;

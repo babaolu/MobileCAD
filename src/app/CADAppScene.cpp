@@ -610,6 +610,8 @@ void CADApp::extrudeSketchToPart()
         return;
 
     pushUndoState();
+    for (auto& o : m_objects)
+        o.isSelected = false;
 
     SceneObject newObj;
     newObj.name = "Extrude_" + std::to_string(m_objects.size() + 1);
@@ -650,6 +652,8 @@ void CADApp::revolveSketchToPart()
         return;
 
     pushUndoState();
+    for (auto& o : m_objects)
+        o.isSelected = false;
 
     SceneObject newObj;
     newObj.name = "Revolve_" + std::to_string(m_objects.size() + 1);
