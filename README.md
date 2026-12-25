@@ -10,24 +10,30 @@
 
 A high-performance, native Android 3D CAD application built from the ground up in C++20 and **Vulkan 1.1–1.4** with Cook-Torrance GGX PBR specular shading. Designed specifically for touchscreens and active styluses (Samsung S-Pen), MobileCAD bypasses bloated intermediate abstractions (no X11, no Wayland, no GLFW, no Gradle) by interfacing directly with Android's `NativeActivity` and `ANativeWindow`.
 
-The entire engineering toolchain is self-hosting: configured, compiled, packaged, aligned, signed, and deployed **100% on-device** inside native Termux on a Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 / Adreno 740 GPU), with automated continuous cloud packaging via GitHub Actions.
+The entire engineering toolchain is self-hosting: development builds are configured, compiled, packaged, aligned, signed, and deployed **on-device** inside native Termux on a Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 / Adreno 740 GPU), with automated continuous cloud packaging via GitHub Actions.
 
 ---
 
-## Download Latest APK Release
-
-Get the latest pre-compiled, 16 KB page-aligned, and signed release APK:
+## Download
 
 [![Download APK](https://img.shields.io/badge/Download%20APK-v1.3.0%20(ARM64)-brightgreen?style=for-the-badge&logo=android)](https://github.com/babaolu/MobileCAD/releases/latest)
 
-- **Latest Release Page**: [https://github.com/babaolu/MobileCAD/releases/latest](https://github.com/babaolu/MobileCAD/releases/latest)
-- **Direct APK Download**: [`MobileCAD-arm64-v8a.apk`](https://github.com/babaolu/MobileCAD/releases/latest/download/MobileCAD-arm64-v8a.apk)
+This page describes version 1.3.0. It needs **Android 14 or newer** on a 64-bit ARM phone or tablet with Vulkan.
 
-```bash
-# Direct on-device install via ADB:
-adb install -r MobileCAD-arm64-v8a.apk
-adb shell "am start -n com.mobilecad/.MainActivity"
-```
+- **Release page**: [github.com/babaolu/MobileCAD/releases/latest](https://github.com/babaolu/MobileCAD/releases/latest)
+- **APK**: [`MobileCAD-arm64-v8a.apk`](https://github.com/babaolu/MobileCAD/releases/latest/download/MobileCAD-arm64-v8a.apk), with its SHA-256 in `MobileCAD-arm64-v8a.apk.sha256`
+
+### If you have an older version
+
+Versions up to 1.2.0 weren't signed with the permanent release key, so Android can't update them to this one. **You must uninstall the old version first, and uninstalling deletes everything saved inside the app.**
+
+1. In the old version, save your project as `.mcad` or `.mcadx`, and check in a file manager that the file is in **Download**.
+2. Uninstall the old version, then install 1.3.0.
+3. In the File tab, tap **Open file...** and choose your project from Download.
+
+Android doesn't let the new installation replace files the old one made. When you save, MobileCAD puts a new file beside the old one, such as `house_2.mcad`, and tells you its name.
+
+From 1.3.0 on, every release is signed with the same key and installs as a normal update.
 
 ---
 
@@ -40,7 +46,7 @@ adb shell "am start -n com.mobilecad/.MainActivity"
 | **GPU & Vulkan Driver** | **Hardware Vulkan 1.1 / 1.3 / 1.4 Driver** with SPIR-V 1.3 support and `VK_FORMAT_D32_SFLOAT` hardware depth buffering.<br>*Supported GPUs include:* Qualcomm Adreno 600/700/800 series, ARM Mali-G76/G78/Immortalis series, Samsung Xclipse (AMD RDNA2/3). |
 | **Display & Refresh Rate** | Capacitive multi-touch screen supporting **60Hz, 90Hz, or 120Hz** locked frame cadence via Vulkan FIFO presentation mode (`VK_PRESENT_MODE_FIFO_KHR`). |
 | **Stylus Support** | Full native support for **Samsung S-Pen** and active styluses (pressure-free hover, sub-millimeter 2D freehand/spline drawing, and 3D surface picking). Standard touch is fully supported. |
-| **File Storage Access** | Standard POSIX read/write access to `/sdcard/Download/` for CAD file exchange (`.mcad` / `.mcadx` projects, `.stl` meshes, `.obj` models, ISO 10303-21 `.step` solids, and AutoCAD `.dxf` drawings), with automatic fallback to app-private internal storage (`/data/user/0/com.mobilecad/files/`). |
+| **File Storage Access** | Standard POSIX read/write access to `/sdcard/Download/` for CAD file exchange (`.mcad` / `.mcadx` projects, `.stl` meshes, `.obj` models, ISO 10303-21 `.step` solids, and AutoCAD `.dxf` drawings), with a fallback to app-private internal storage only if Download can't be written at all. |
 
 ---
 
@@ -130,6 +136,9 @@ MobileCAD/
 │   └── CMakeLists.txt               # Primary NDK CMake configuration
 ├── scripts/
 │   ├── build_apk.sh                 # Full automated build, package, sign, & install pipeline
+│   ├── build_laptop.sh              # The same on an x86_64 Linux laptop
+│   ├── release.sh                   # Builds, signs and checks a release (run by the owner)
+│   ├── version.env                  # Version and Android level, in one place
 │   ├── compile_shaders.sh           # Slang to SPIR-V compilation script
 │   └── setup_android.sh             # Native Termux environment dependency installer
 ├── src/
@@ -214,6 +223,22 @@ MobileCAD: onWindowResized: rebuild complete swap=1080x2316
 
 ---
 
+## New in version 1.3.0
+
+| Model | Edit | Blueprint | Subtract |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/model.png" width="200" alt="A small house with a gable roof, with the view buttons under the compass"> | <img src="docs/screenshots/edit-door-wall.png" width="200" alt="The Edit tab with the sizes of a door wall, and the model above it"> | <img src="docs/screenshots/blueprint.png" width="200" alt="The house from above with wall lengths, layers and door swings"> | <img src="docs/screenshots/subtract.png" width="200" alt="The Parts tab after cutting two round holes in a plate"> |
+
+- **New interface.** Undo, Redo and Save are always in the top bar. The tabs Parts, Add, Edit, View and File open a sheet over the lower part of the screen, so the model stays in view. Sketch, wall chain, measure and choose-a-face have their own bar with a Done button.
+- **Fit.** One tap shows all parts. Iso, Top, Front, Right and Reset also fit. Scenes can be 100 m across, and parts can be placed up to 50 m from the centre.
+- **Building parts** keep editable sizes: walls, doors, windows, stairs and roofs, with openings placed anywhere along the wall.
+- **Safer files.** Saving and exporting ask before replacing a file, never damage the old one if something goes wrong, and save beside files the app can't replace. **Open file...** opens a project or mesh from anywhere on the phone.
+- **Nothing lost.** The scene and project name come back after Android closes the app. Exit asks whether to save.
+- **Undo** treats a colour drag as one step and also covers Solid/Cut and the wall chain.
+- **Readable on any screen.** Text and buttons follow the screen density, with four UI sizes in View.
+
+---
+
 ## New in v1.2.0: ISO STEP, Architectural BIM Studio & .mcadx / .dxf Formats
 
 ### 1. Custom Touch QWERTY Project & File Naming
@@ -269,6 +294,7 @@ MobileCAD: onWindowResized: rebuild complete swap=1080x2316
 - [x] **Phase 22 — CI/CD Automation & GitHub Release Packaging**: Automated GitHub Actions workflow with NDK r26, standalone Android build tools, and automated release asset bundling.
 - [x] **Phase 23 — Architectural BIM Studio, ISO STEP Exporter, & .mcadx / .dxf Formats**: Parametric BIM primitives, continuous wall drawing, 2D Blueprint Plan View, native ISO 10303-21 STEP AP214 exporter, AutoCAD DXF dual exporter, and `.mcadx` Super-Format container with CRC32.
 - [x] **Phase 24 — v1.2.0 Release Packaging & Documentation**: Version bump to `v1.2.0`, comprehensive documentation, and signed release APK publishing.
+- [x] **Phase 25 — v1.3.0**: New touch interface, Fit, safe file handling, separate development app, and releases signed with one permanent key.
 
 ---
 

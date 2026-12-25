@@ -33,17 +33,30 @@ Both build scripts build only the **dev variant**, which installs beside the rel
 
 `scripts/package_apk.sh` makes both from the one `ndk-build/AndroidManifest.xml` and sets the package, label and debuggable flag itself. The activity class is `com.mobilecad.MainActivity` in both, so launch the dev app with `com.mobilecad.dev/com.mobilecad.MainActivity`. **Never test on, clear or uninstall `com.mobilecad`: it is the owner's own app.**
 
-On the x86_64 laptop use `scripts/build_laptop.sh [--install]` instead: CI-style NDK cross build + package + 16 KB align + sign (`--install` presses HOME first, then `adb install -r` and launches). It runs `fetch_deps.sh`, signs with `${MOBILECAD_KEYSTORE:-debug.keystore}` and refuses to run without that key (it never generates one).
+On the x86_64 laptop use `scripts/build_laptop.sh [--install]` instead: NDK cross build + package + 16 KB align + sign (`--install` presses HOME first, then `adb install -r` and launches). It runs `fetch_deps.sh`, signs with `${MOBILECAD_KEYSTORE:-debug.keystore}` and refuses to run without that key (it never generates one).
 
 ## Dependencies
 
-Dear ImGui, Manifold and Vulkan-Headers are pinned to exact commits in `scripts/deps.lock` and fetched into `external/` (gitignored) by `scripts/fetch_deps.sh`. `build_apk.sh` and the release workflow both run it; it is idempotent and refuses to touch a checkout with local edits. Never `git clone` a branch tip into `external/` — Manifold's latest API does not compile with this code.
+Dear ImGui, Manifold and Vulkan-Headers are pinned to exact commits in `scripts/deps.lock` and fetched into `external/` (gitignored) by `scripts/fetch_deps.sh`. Every build script runs it; it is idempotent and refuses to touch a checkout with local edits. Never `git clone` a branch tip into `external/` — Manifold's latest API does not compile with this code.
 
 To bump a dependency: change its SHA (and version comment) in `scripts/deps.lock`, run `./scripts/fetch_deps.sh`, build, then run the on-device checks before committing.
 
 ## Signing
 
 The laptop's `debug.keystore` (gitignored, never commit it) is the canonical debug key. Termux must sign with a copy of it (`MOBILECAD_KEYSTORE=/path/to/debug.keystore ./scripts/build_apk.sh`, or place it at the repo root). An APK signed with a different key makes `adb install -r` fail with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, and the only way past that is an uninstall, which wipes the app's internal data — including `files/autosave.mcad`.
+
+## Releases
+
+Only the owner releases. `bash scripts/release.sh` runs in the **owner's own terminal**, because keytool and apksigner ask for the key's password there. Agents never run it with the real key, never ask for or handle the password, and never create the key.
+
+- It stops unless the checkout is on `main`, clean and equal to `origin/main`.
+- The key is `${MOBILECAD_RELEASE_KEYSTORE:-$HOME/keys/mobilecad-release.jks}`, outside the repo. The script creates it once, after a warning, and never replaces it. Losing it ends all updates.
+- `scripts/build_release.sh` builds the release variant from scratch in `build-release/`, unsigned, and `scripts/check_release_apk.sh` checks package, version, debuggable flag and 16 KB alignment.
+- The result goes to `dist/` (gitignored): `MobileCAD-arm64-v8a.apk` and its `.sha256`. `assets/build_info.txt` in the APK records the commit.
+- The version is in `scripts/version.env` only. Raise `VERSION_CODE` for every release and update the version in `README.md` (`build_release.sh` checks that).
+- `.github/workflows/release.yml` is a manual build check. It has no key, no tag trigger and publishes nothing.
+
+To try release code on the phone without the release key, build it with `build_release.sh`, package it with `scripts/package_apk.sh dev build-release out.apk --strip`, and sign that with `debug.keystore`.
 
 ## Manual Build & Package Sequence (for reference)
 
@@ -119,7 +132,7 @@ src/
 │   ├── CADAppRender.cpp                      # Vulkan setup (swapchain, render pass, pipelines), drawFrame, recordCommandBuffer, resize
 │   ├── CADAppScene.cpp                       # Geometry rebuilds, materials, CSG, sketch extrude/revolve, wall chain
 │   ├── CADAppIO.cpp                          # .mcad/.mcadx save/load, safe file writing, mesh import
-│   ├── CADAppExport.cpp                      # STL/OBJ/STEP/DXF export, ask before replacing
+│   ├── CADAppExport.cpp                      # STL/OBJ/STEP/DXF export, ask before replacing or save beside
 │   ├── CADAppView.cpp                        # Fit, view directions, eased camera moves
 │   ├── CADAppInput.cpp                       # onTouchEvent: per-action handlers + per-mode tap dispatch
 │   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
@@ -178,6 +191,8 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 |--------|-------------|
 | `scripts/build_apk.sh` | Termux: dev app, automated end-to-end build, 16 KB realignment, packaging, signing, and auto-install |
 | `scripts/build_laptop.sh` | The same on the x86_64 laptop (`--install` to install and launch) |
+| `scripts/release.sh` | The owner's release: build, sign, check, write `dist/` |
+| `scripts/build_release.sh` | Builds and checks the unsigned release variant (used by `release.sh` and GitHub) |
 | `scripts/package_apk.sh` | Packages a built library as the dev or release variant, aligned and unsigned |
 | `scripts/compile_shaders.sh` | Runs `slangc` over `src/rendering/shaders/*.slang` → `shaders/compiled/*.spv` & `assets/shaders/` |
 | `scripts/build_slang.sh` | Builds Slang from source (interactive, prompts for Enter key) |

@@ -38,6 +38,7 @@ logcat_*.txt
 *.keystore
 *.keystore.*
 *.png
+!docs/screenshots/*.png
 
 # Staging ephemeral directory
 staging/
