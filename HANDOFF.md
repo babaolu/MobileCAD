@@ -15,9 +15,12 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-25 (Africa/Lagos)._
 
-**Version 1.3.0 is ready to release from GitHub and waits for the owner,** who runs
-`bash scripts/release.sh --setup-github` in their own terminal. See "Next tasks". How releases work: `AGENTS.md`.
+**Version 1.3.0 is published:** https://github.com/babaolu/MobileCAD/releases/tag/v1.3.0, tag `v1.3.0` on
+`33e4128`, built and signed on GitHub. Only the switch on the owner's phone remains. See "Next tasks".
+How releases work: `AGENTS.md`.
 
+- Release certificate SHA-256, the same for every release (`scripts/release_cert.sha256`):
+  `b827c57a490d2923a4191472b2fcf4c3b6d3dd46b0783eaa14613b64a9c9dc0d`
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
 - **Development uses the dev app** `com.mobilecad.dev` ("MobileCAD Dev"), beside the owner's own
@@ -29,18 +32,9 @@ _Last updated: 2026-12-25 (Africa/Lagos)._
 
 ## Next tasks, in order
 
-### Publish 1.3.0
-Agents never start a run with a version, approve one, or touch the key, its password or the secrets.
-1. **Owner:** run `bash scripts/release.sh --setup-github` in their own terminal, then say "setup done".
-2. Check that `gh secret list --env release` shows `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD`, and
-   that `scripts/release_cert.sha256` is the only changed file and holds one fingerprint. Commit it as
-   "build: pin the release certificate" and push.
-3. **Owner:** start the `Release` workflow with version 1.3.0, approve it, then say "approved".
-4. Watch the run. If it fails, show the step and look for a leftover tag or release; delete and retry nothing
-   without asking. If it passes, download the APK and check its SHA-256, signer, version and commit.
-5. Record here that 1.3.0 is published, with the certificate fingerprint. Commit "docs: 1.3.0 is published".
-6. **The owner's phone:** `com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. They
-   save to Download, uninstall, install 1.3.0 and use "Open file...". Only the owner does this.
+### Switch the owner's phone to 1.3.0 (owner only)
+`com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. The owner saves their projects to
+Download, uninstalls, installs 1.3.0 from the release page and uses "Open file...". Agents never do this.
 
 ---
 
