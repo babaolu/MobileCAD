@@ -86,7 +86,7 @@ cp "${build_dir}/libmobilecad.so" "${libcxx}" "${staging}/lib/arm64-v8a/"
 if [ "${strip_symbols}" -eq 1 ]; then
     "${LLVM_STRIP:-llvm-strip}" --strip-unneeded "${staging}"/lib/arm64-v8a/*.so
 fi
-cp -r "${ROOT_DIR}"/assets/* "${staging}/assets/"
+cp -R "${ROOT_DIR}"/assets/* "${staging}/assets/"
 cp "${work}/dex/classes.dex" "${staging}/"
 commit="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
 [ -z "$(git -C "${ROOT_DIR}" status --porcelain 2>/dev/null)" ] || commit="${commit}-modified"

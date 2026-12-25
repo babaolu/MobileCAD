@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Build and sign a MobileCAD release. The OWNER runs this in their own terminal, because keytool and
-# apksigner ask for the key's password there. This script never sees, stores or passes on the password.
-#   bash scripts/release.sh               build, sign and check; the result goes to dist/
-#   bash scripts/release.sh --create-key  only create the signing key
+# The release key, and the laptop fallback for releases. Releases normally run on GitHub ("Releases" in
+# AGENTS.md). The OWNER runs this in their own terminal, because keytool, apksigner and gh ask for the
+# key's password there. This script never sees, stores or passes on the password.
+#   bash scripts/release.sh --setup-github  create the key if needed, pin its certificate, store it on GitHub
+#   bash scripts/release.sh                 fallback: build, sign and check here; the result goes to dist/
+#   bash scripts/release.sh --create-key    only create the signing key
 # It publishes nothing. Environment:
 #   MOBILECAD_RELEASE_KEYSTORE  [$HOME/keys/mobilecad-release.jks], must be outside the repository
 set -euo pipefail
@@ -11,12 +13,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT_DIR}"
 
-create_only=0
+mode=build
 case "${1:-}" in
 "") ;;
---create-key) create_only=1 ;;
+--create-key) mode=create ;;
+--setup-github) mode=setup ;;
 *)
-    sed -n '2,8p' "$0"
+    sed -n '2,10p' "$0"
     exit 2
     ;;
 esac
@@ -29,6 +32,7 @@ die()
 
 KEYSTORE="$(realpath -m "${MOBILECAD_RELEASE_KEYSTORE:-${HOME}/keys/mobilecad-release.jks}")"
 KEY_ALIAS=mobilecad
+PIN=scripts/release_cert.sha256
 case "${KEYSTORE}/" in
 "$(realpath "${ROOT_DIR}")"/*) die "the key must not be inside the repository: ${KEYSTORE}" ;;
 esac
@@ -38,6 +42,8 @@ create_key()
     [ ! -e "${KEYSTORE}" ] && [ ! -L "${KEYSTORE}" ] ||
         die "a key already exists at ${KEYSTORE}. It is never replaced: apps signed with it could no
   longer be updated."
+    [ ! -e "${PIN}" ] || die "the key is not at ${KEYSTORE}, but ${PIN} shows that one exists.
+  Put your backup of the key there. A new key could never update the app."
     cat <<TEXT
 
 There is no release key at ${KEYSTORE}.
@@ -60,10 +66,67 @@ TEXT
     echo "Key created: ${KEYSTORE}. Copy it to a safe place before you publish anything."
 }
 
-if [ "${create_only}" -eq 1 ]; then
+# Pin the certificate and give GitHub the key. Safe to run again: it never replaces the key or the pin.
+setup_github()
+{
+    local rules certificate fingerprint answer=""
+    gh auth status >/dev/null 2>&1 || die "gh is not signed in (gh auth login)"
+    rules="$(gh api 'repos/{owner}/{repo}/environments/release' --jq '.protection_rules[].type')" ||
+        die "GitHub has no environment \"release\" for this repository"
+    grep -qx required_reviewers <<< "${rules}" || die "the environment \"release\" has no required reviewer"
+
+    [ -e "${KEYSTORE}" ] || [ -L "${KEYSTORE}" ] || create_key
+    [ -f "${KEYSTORE}" ] && [ -r "${KEYSTORE}" ] || die "can't read the key: ${KEYSTORE}"
+
+    echo
+    echo "keytool now asks for the key's password, to read its public certificate."
+    work="$(mktemp -d)"
+    trap 'rm -rf "${work:?}"' EXIT
+    certificate="${work}/certificate.der"
+    keytool -exportcert -keystore "${KEYSTORE}" -alias "${KEY_ALIAS}" -file "${certificate}" ||
+        die "can't read the certificate. Nothing was sent to GitHub."
+    keytool -printcert -file "${certificate}" >/dev/null || die "keytool did not export a certificate"
+    fingerprint="$(sha256sum "${certificate}" | cut -d' ' -f1)"
+    if [ -e "${PIN}" ]; then
+        [ "$(cat "${PIN}")" = "${fingerprint}" ] || die "this is not the release key. ${PIN} holds
+  $(cat "${PIN}"), but the key at ${KEYSTORE} has
+  ${fingerprint}. Nothing was changed."
+    else
+        echo "${fingerprint}" > "${PIN}"
+    fi
+    echo "Certificate: ${fingerprint}"
+
+    cat <<TEXT
+
+Back up the key now: copy ${KEYSTORE}
+somewhere other than this computer, and keep its password in a password manager. GitHub can use the key
+but never gives it back. Without the file and the password, no update can ever be installed again.
+
+TEXT
+    while [ "${answer}" != "backed up" ]; do
+        read -r -p "Type 'backed up' when both are safe: " answer || die "not confirmed. Nothing was sent to GitHub."
+    done
+
+    base64 -w 0 "${KEYSTORE}" | gh secret set RELEASE_KEYSTORE_BASE64 --env release ||
+        die "GitHub did not take the key"
+    echo
+    echo "gh now asks for the secret RELEASE_KEYSTORE_PASSWORD: enter the key's password."
+    gh secret set RELEASE_KEYSTORE_PASSWORD --env release || die "GitHub did not take the password. Run this again."
+    echo
+    echo "=== GitHub can sign releases now. Nothing was published. ==="
+    echo "Still to do: ${PIN} has to be committed and pushed."
+}
+
+case "${mode}" in
+create)
     create_key
     exit 0
-fi
+    ;;
+setup)
+    setup_github
+    exit 0
+    ;;
+esac
 
 # 1. Only release what is on origin/main
 check_repository()
@@ -88,27 +151,21 @@ commit="$(git rev-parse HEAD)"
 check_repository
 [ "$(git rev-parse HEAD)" = "${commit}" ] || die "the commit changed during the build"
 
-# 4. Sign (apksigner asks for the password) and verify
-# shellcheck source-path=SCRIPTDIR source=laptop_env.sh
-. "${SCRIPT_DIR}/laptop_env.sh" >/dev/null
+# 4. Sign (apksigner asks for the password) and check, with the same script as GitHub
 name=MobileCAD-arm64-v8a.apk
 signed="build-release/${name}"
 echo
 echo "apksigner now asks for the password of ${KEYSTORE}."
-"${APKSIGNER}" sign --ks "${KEYSTORE}" --ks-key-alias "${KEY_ALIAS}" --v4-signing-enabled false \
-    --in build-release/MobileCAD-unsigned.apk --out "${signed}" || die "signing failed; dist/ is unchanged"
-certs="$("${APKSIGNER}" verify --print-certs "${signed}" 2>/dev/null)" || die "the signature is not valid"
-[ "$(grep -c "certificate SHA-256 digest" <<< "${certs}")" -eq 1 ] || die "expected exactly one signer"
-! grep -q "Android Debug" <<< "${certs}" || die "signed with a debug key"
-"${SCRIPT_DIR}/check_release_apk.sh" "${signed}"
-unzip -p "${signed}" assets/build_info.txt | grep -x "commit=${commit}" >/dev/null ||
-    die "the APK was not built from ${commit}"
+unset RELEASE_KEYSTORE_PASSWORD
+KEYSTORE="${KEYSTORE}" "${SCRIPT_DIR}/sign_release.sh" sign build-release/MobileCAD-unsigned.apk "${signed}" ||
+    die "dist/ is unchanged"
+result="$("${SCRIPT_DIR}/sign_release.sh" check "${signed}" "${commit}")" || die "dist/ is unchanged"
 
 # 5. Only now replace dist/
 mkdir -p dist
 mv "${signed}" "dist/${name}"
 (cd dist && sha256sum "${name}" > "${name}.sha256")
-fingerprint="$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "${certs}")"
+fingerprint="$(tail -n 1 <<< "${result}")"
 cat <<TEXT
 
 === Release ready, not published ===
