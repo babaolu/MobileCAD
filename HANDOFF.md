@@ -15,22 +15,30 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-25 (Africa/Lagos)._
 
-**Task I (fit, limits, undo, exports, project name) is finished on main.** Evidence:
-`~/MobileCAD-shots/I/` on the laptop. Next is G, which waits for the owner.
+**Version 1.3.0 is ready to release and waits for the owner,** who runs `bash scripts/release.sh` in their own
+terminal. See "Next tasks". Evidence for task G: `~/MobileCAD-shots/G/` on the laptop.
 
 - The menu window is gone: top bar, tab bar, sheet and mode bar (`ui/Shell.cpp`, `ui/ModeBar.cpp`,
   `ui/Tab*.cpp`). Every colour comes from `ui/UiTheme.h`.
-- `scripts/build_apk.sh` works in Termux. `release.yml` has not been run yet.
-- The launcher component is `com.mobilecad.dev/com.mobilecad.MainActivity`.
+- **Development uses the dev app** `com.mobilecad.dev` ("MobileCAD Dev"), beside the owner's own
+  `com.mobilecad`. Its launcher component is `com.mobilecad.dev/com.mobilecad.MainActivity`. Variants: `AGENTS.md`.
+- `scripts/build_apk.sh` changed in task G and has not been run in Termux since. `release.yml` (now only a
+  manual build check) has never been run on GitHub: the owner's Actions billing lock blocks it.
 
 ---
 
 ## Next tasks, in order
 
-### G. Release signing
-`.github/workflows/release.yml` generates a new key on every run, so releases can't update in place. Use
-one key stored as a GitHub secret, and drop `debuggable="true"` from release builds. Blocked on the
-owner: clear the GitHub Actions billing lock and create the secret.
+### Publish 1.3.0
+1. **Owner:** run `bash scripts/release.sh` and enter the password there. Agents don't run it, ask for the
+   password or create the key.
+2. **When the owner says "publish":** check that `dist/` matches the current main commit (`commit=` in the
+   APK's `assets/build_info.txt`), the version in `scripts/version.env` and its `.sha256`. Show the owner the
+   certificate fingerprint and the release notes. Then tag `v1.3.0` and create the GitHub release with the
+   APK and its `.sha256` using `gh`. A commit pushed after `release.sh` means it has to run again.
+3. Record the certificate fingerprint here, so that every later release can be compared with it.
+4. **The owner's phone:** `com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. They
+   save to Download, uninstall, install 1.3.0 and use "Open file...". Only the owner does this.
 
 ---
 
@@ -49,12 +57,18 @@ owner: clear the GitHub Actions billing lock and create the secret.
 | F. Safety fixes | Atomic saves, no fence freeze, retired GPU buffers, Duplicate keeps materials, ask before replacing a file |
 | H. Speed and loading | Debug at `-O2` (Door Wall step 34 ms to 8 ms), swapchain follows the surface, loads ask first and clear undo, "Open file..." picker |
 | D2. New interface | Top bar, tabs, sheet and mode bar replace the menu window; the model stays in view; floorplan and DXF fixes |
+| G. Release setup | Dev and release variants, Android 14 minimum, one version file, save beside files the app can't replace, `release.sh` |
 | I. Fit, undo, exports | Fit button and fitted views, 100 m scenes, positions to 50 m, one undo step per colour drag, exports ask and never damage the old file, project name survives Android closing the app |
 
 ---
 
 ## Decisions to keep
 
+- **Two variants, one manifest.** `scripts/package_apk.sh` sets package, label, debuggable flag, version and SDK
+  levels. The version is defined only in `scripts/version.env`.
+- **Releases are signed by the owner on the laptop,** never on GitHub, so that every release has the same key.
+- **Files the app can't replace** (another app's, or from before a reinstall) are never asked about: saves go
+  to `<name>_2` and keep that name, exports go to `<name>_2` without renaming the project.
 - **Exit vs leave:** only an explicit Exit clears the workspace. Home and Recents always keep it.
 - **BIM limits live in one place,** `scene/BimRules.{h,cpp}`. The UI and rebuilds both use them. Don't
   put limits in panels.
@@ -89,7 +103,9 @@ owner: clear the GitHub Actions billing lock and create the secret.
   the owner's brightness slider in it.
 - `adb install -r` kills the app without autosaving. Press HOME first (`build_laptop.sh --install` does).
 - `build_laptop.sh` runs 2 compile jobs (`MOBILECAD_JOBS`): 8 ran the 7 GB laptop out of memory.
-- Never uninstall the app and never generate a new debug key: either one can cost the app's saved data.
+- **Never test on `com.mobilecad`,** clear its data or uninstall it: the owner uses it.
+  `~/MobileCAD-shots/tools/d.sh` refuses adb commands that name it.
+- Never generate a new debug key: the dev app could then only be updated by uninstalling it.
 - Don't edit `external/`; it is fetched and pinned.
 - Hit-test ImGui windows with `NoMouseInputs`, not `NoInputs`: the latter includes the `NoNav` bits, which
   once made a button untappable.
