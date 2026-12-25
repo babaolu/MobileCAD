@@ -270,7 +270,10 @@ void CADApp::renderMaterialPage(size_t selIdx)
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::ColorEdit3("##color", col))
     {
-        pushUndoState();
+        // Reports every change during a drag, also from the picker popup: one undo step per drag
+        if (!m_colorEditing)
+            pushUndoState();
+        m_colorEditing = true;
         SurfaceMaterial sm;
         sm.color = {col[0], col[1], col[2]};
         sm.metallic = *pMetallic;

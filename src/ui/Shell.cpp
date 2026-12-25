@@ -131,6 +131,8 @@ void CADApp::renderImGui()
     }
     if (m_showProjectStatus)
         openTab(UiTab::File);
+    if (!ImGui::IsAnyItemActive())
+        m_colorEditing = false;  // the finger is up: the next colour change is a new edit
 
     const ShellLayout l = shellLayout();
     updateViewShift(l);  // before the overlays, so that they match this frame's picture

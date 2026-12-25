@@ -105,6 +105,7 @@ void CADApp::renderPartList()
         theme::pushButtonColors(theme::kControl, obj.isNegative ? theme::kWarning : theme::kText);
         if (ImGui::Button(obj.isNegative ? "Cut###role" : "Solid###role", ImVec2(roleBtnW, 0.0f)))
         {
+            pushUndoState();
             obj.isNegative = !obj.isNegative;
             rebuildObjectGeometry(i);
         }

@@ -95,6 +95,7 @@ HistoryState CADApp::captureCurrentState() const
 {
     HistoryState state;
     state.selectedIndex = m_selectedIndex;
+    state.wallChainPoints = m_wallChainPoints;
     state.objects.reserve(m_objects.size());
     for (const auto& obj : m_objects)
     {
@@ -195,6 +196,11 @@ void CADApp::restoreState(const HistoryState& state)
     {
         m_selectedIndex = m_objects.empty() ? -1 : static_cast<int>(m_objects.size() - 1);
     }
+
+    // The next wall starts at the end of the last one that is left. Outside the mode there is no
+    // chain to continue: starting the mode begins a new one.
+    if (m_mode == ToolMode::WallChain)
+        m_wallChainPoints = state.wallChainPoints;
 }
 
 void CADApp::pushUndoState()

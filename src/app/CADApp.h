@@ -596,6 +596,7 @@ class CADApp
         std::function<void(float)> apply;  // must not capture stack or m_objects addresses
     };
     bool m_stepUndoPending{false};  // stepper pressed, no step taken yet
+    bool m_colorEditing{false};     // the current colour drag has saved its undo state
     NumpadState m_numpad;
     bool m_numpadNeedOpen{false};
     ExitStep m_exitStep{ExitStep::None};

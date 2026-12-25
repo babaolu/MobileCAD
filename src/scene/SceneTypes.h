@@ -354,6 +354,7 @@ struct HistoryState
 {
     std::vector<SceneObjectSnapshot> objects;
     int selectedIndex{-1};
+    std::vector<utils::math::Vec3f> wallChainPoints;  // while a wall chain is being drawn
 };
 
 // CPU-side session data that must survive a window loss (APP_CMD_TERM_WINDOW destroys the
