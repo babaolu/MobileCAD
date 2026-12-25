@@ -85,6 +85,7 @@ static void requestAppExit(android_app* app, ExitMode mode)
             {
                 std::remove(path.c_str());
                 std::remove((path + ".tmp").c_str());
+                std::remove(app::CADApp::projectRecordPath(path).c_str());
             }
             LOGI("Exit: session cleared");
         }
@@ -166,6 +167,7 @@ static void handleCmd(android_app* app, int32_t cmd)
                 {
                     if (g_cadApp->loadScene(path))
                     {
+                        g_cadApp->restoreProjectRecord(path);
                         g_cadApp->markDirty();  // never saved by the user
                         LOGI("Session restored from autosave");
                     }

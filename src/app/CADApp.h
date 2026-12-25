@@ -105,7 +105,11 @@ class CADApp
     // Session persistence across window loss / process death
     SessionState exportSession() const;
     void importSession(const SessionState& session);  // requires init() to have completed
-    bool autosave(const std::string& path);
+    bool autosave(const std::string& path);           // also writes the project name record
+    // Name and project file that belong to the autosaved scene; call after loading it. A missing or
+    // damaged record leaves the default name.
+    void restoreProjectRecord(const std::string& autosavePath);
+    static std::string projectRecordPath(const std::string& autosavePath);
 
     // Unsaved-work tracking: set by any scene edit, cleared by a successful save/load or a fresh
     // default scene
@@ -307,6 +311,7 @@ class CADApp
 
     // Project file last saved or loaded in this session: saving to it again never asks
     std::string m_projectFile;
+    bool writeProjectRecord(const std::string& path) const;
     enum class ProjectFormat
     {
         None,

@@ -361,6 +361,8 @@ bool CADApp::autosave(const std::string& path)
             std::remove(tmpPath.c_str());
             return false;
         }
+        // Never an old name next to a new scene: saving it would replace the wrong project
+        std::remove(projectRecordPath(path).c_str());
         if (std::rename(tmpPath.c_str(), path.c_str()) != 0)
         {
             LOGE("Autosave failed: rename %s -> %s: %s", tmpPath.c_str(), path.c_str(),
@@ -368,6 +370,9 @@ bool CADApp::autosave(const std::string& path)
             std::remove(tmpPath.c_str());
             return false;
         }
+        if (!writeFileSafely(projectRecordPath(path),
+                             [this](const std::string& file) { return writeProjectRecord(file); }))
+            LOGE("Autosave: the project name was not saved");
         LOGI("Autosaved %zu parts -> %s", m_objects.size(), path.c_str());
         return true;
     }
@@ -380,6 +385,59 @@ bool CADApp::autosave(const std::string& path)
         LOGE("Autosave failed: unknown exception");
     }
     return false;
+}
+
+// The record next to the autosave: this line, the project name, and the project file (may be empty)
+static const char kProjectRecordHeader[] = "MobileCAD project 1";
+
+std::string CADApp::projectRecordPath(const std::string& autosavePath)
+{
+    return autosavePath + ".name";
+}
+
+bool CADApp::writeProjectRecord(const std::string& path) const
+{
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << kProjectRecordHeader << '\n' << m_customFileName << '\n' << m_projectFile << '\n';
+    out.close();
+    return static_cast<bool>(out);
+}
+
+void CADApp::restoreProjectRecord(const std::string& autosavePath)
+{
+    std::string text(4096, '\0');
+    std::ifstream in(projectRecordPath(autosavePath), std::ios::binary);
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<size_t>(std::max<std::streamsize>(in.gcount(), 0)));
+
+    std::vector<std::string> lines;
+    for (size_t start = 0, end = 0; (end = text.find('\n', start)) != std::string::npos;
+         start = end + 1)
+        lines.push_back(text.substr(start, end - start));
+
+    const bool printable = std::none_of(text.begin(), text.end(),
+                                        [](char c)
+                                        {
+                                            const auto u = static_cast<unsigned char>(c);
+                                            return (u < 0x20 && c != '\n') || u == 0x7f;
+                                        });
+    if (lines.size() != 3 || lines[0] != kProjectRecordHeader || !printable || lines[1].empty() ||
+        lines[1].size() >= sizeof(m_customFileName))
+    {
+        LOGI("restore: no usable project name record");
+        return;
+    }
+    setCustomFileName(lines[1].c_str());
+
+    // Saving to the project file never asks, so accept only a project in the places saves go to
+    const std::string& file = lines[2];
+    const size_t slash = file.find_last_of('/');
+    const std::string folder = slash == std::string::npos ? "" : file.substr(0, slash);
+    const bool project = file.ends_with(".mcad") || file.ends_with(".mcadx");
+    if (project && (folder == "/sdcard/Download" || folder == m_uiConfig.dataDir) &&
+        fileExists(file))
+        m_projectFile = file;
+    LOGI("restore: project file %s", m_projectFile.empty() ? "none" : m_projectFile.c_str());
 }
 
 void CADApp::cleanup()
