@@ -125,7 +125,8 @@ void CADApp::renderWorkingPopup()
     const ImVec2 areaMax = uiAreaMax();
     ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, visible ? 1.0f : 0.0f);
+    // Not 0: Dear ImGui skips a window with no opacity at all, and then it could never close
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, visible ? 1.0f : 0.001f);
     if (!visible)
         GImGui->DimBgRatio = 0.0f;  // don't darken the screen for a step that is done at once
     if (ImGui::BeginPopupModal(title, nullptr,

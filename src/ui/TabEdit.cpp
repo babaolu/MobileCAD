@@ -193,7 +193,10 @@ void CADApp::renderFaceTarget(SceneObject& obj)
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, dp(360.0f)));
     if (!ImGui::BeginCombo("##target", faceLabel(obj, obj.selectedSurfaceId).c_str()))
+    {
+        nameLastCombo("##target");
         return;
+    }
     const int chosen = obj.selectedSurfaceId + 1;
     ImGuiListClipper clipper;
     clipper.Begin(faces + 1);

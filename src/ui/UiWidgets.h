@@ -16,6 +16,7 @@ void sameLineOrWrap(float nextW);
 // Checkbox whose label wraps when wider than the window
 bool wrapCheckbox(const char* label, bool* v);
 // Combo at least as wide as its longest option; label on its own line if it doesn't fit
+void nameLastCombo(const char* id);  // after a closed ImGui::BeginCombo
 bool fittedCombo(const char* label, int* current, const char* const items[], int count);
 // Full-width button whose label breaks onto more lines when needed
 bool fillButton(const char* label);

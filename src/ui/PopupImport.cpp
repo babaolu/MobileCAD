@@ -165,6 +165,10 @@ void CADApp::renderImportDialog()
                 m_importUnit = static_cast<ImportUnit>(i);
         ImGui::EndCombo();
     }
+    else
+    {
+        nameLastCombo("##unit");
+    }
     ImGui::Checkbox("Centre it", &m_importCentre);
     ImGui::TextDisabled("Off keeps the file's own position, so that several files line up.");
 

@@ -29,7 +29,7 @@ bool wrapCheckbox(const char* label, bool* v)
         return ImGui::Checkbox(label, v);
 
     ImGui::PushID(label);
-    bool changed = ImGui::Checkbox("##box", v);
+    bool changed = ImGui::Checkbox((std::string("##") + label).c_str(), v);
     ImGui::PopID();
     ImGui::SameLine(0.0f, st.ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
@@ -44,14 +44,26 @@ bool wrapCheckbox(const char* label, bool* v)
     return changed;
 }
 
+// Dear ImGui doesn't report combos to test builds itself (tests/ui_probe.cpp)
+void nameLastCombo([[maybe_unused]] const char* id)
+{
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+    ImGuiTestEngineHook_ItemInfo(GImGui, ImGui::GetID(id), id, 0);
+#endif
+}
+
 // Combo whose list has touch-sized rows and scrolls by dragging
 static bool touchCombo(const char* id, int* current, const char* const items[], int count)
 {
     ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f),
                                         ImVec2(FLT_MAX, ImGui::GetIO().DisplaySize.y * 0.5f));
     const bool valid = *current >= 0 && *current < count;
-    if (!ImGui::BeginCombo(id, valid ? items[*current] : ""))
+    const bool open = ImGui::BeginCombo(id, valid ? items[*current] : "");
+    if (!open)
+    {
+        nameLastCombo(id);
         return false;
+    }
     bool changed = false;
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     for (int i = 0; i < count; ++i)
@@ -92,7 +104,7 @@ bool fittedCombo(const char* label, int* current, const char* const items[], int
     ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::PushID(label);
-    bool changed = touchCombo("##combo", current, items, count);
+    bool changed = touchCombo((std::string("##") + label).c_str(), current, items, count);
     ImGui::PopID();
     return changed;
 }
