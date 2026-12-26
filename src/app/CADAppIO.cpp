@@ -334,8 +334,9 @@ void CADApp::openPickedFile(const std::string& path, const std::string& displayN
     }
     if (ext == ".stl" || ext == ".obj")
     {
-        importMeshFile(path);
-        m_projectStatus = m_importStatus;  // shown next to the button
+        m_projectStatus.clear();
+        importMeshFile(path, displayName, true);  // deletes its copy
+        return;
     }
     else
     {
@@ -413,112 +414,6 @@ bool CADApp::loadProject(const LoadRequest& request)
         fail(request.paths.empty() ? "" : request.paths.front(), "Load failed: File not found");
     m_projectStatus = error;
     return false;
-}
-
-bool CADApp::importMeshFile(const std::string& filepath)
-{
-    if (!m_vkContext)
-        return false;
-
-    if (!std::filesystem::exists(filepath))
-    {
-        m_importStatus = "Import failed: File not found";
-        LOGE("importMeshFile: file not found: %s", filepath.c_str());
-        return false;
-    }
-
-    std::vector<rendering::Vertex> vertices;
-    std::vector<uint32_t> indices;
-
-    bool ok = io::MeshImporter::importMesh(filepath, vertices, indices);
-    if (!ok || vertices.empty() || indices.size() < 3)
-    {
-        m_importStatus = "Import failed: Invalid or empty mesh";
-        LOGE("importMeshFile: failed to parse %s", filepath.c_str());
-        return false;
-    }
-
-    // Auto-Centering and Millimeter Auto-Scaling
-    float minX = 1e9f, maxX = -1e9f;
-    float minY = 1e9f, maxY = -1e9f;
-    float minZ = 1e9f, maxZ = -1e9f;
-
-    for (const auto& v : vertices)
-    {
-        minX = std::min(minX, v.position[0]);
-        maxX = std::max(maxX, v.position[0]);
-        minY = std::min(minY, v.position[1]);
-        maxY = std::max(maxY, v.position[1]);
-        minZ = std::min(minZ, v.position[2]);
-        maxZ = std::max(maxZ, v.position[2]);
-    }
-
-    float dimX = maxX - minX;
-    float dimY = maxY - minY;
-    float dimZ = maxZ - minZ;
-    float maxDim = std::max({dimX, dimY, dimZ});
-
-    float scaleFactor = 1.0f;
-    if (maxDim > 15.0f)
-    {
-        scaleFactor = 3.0f / maxDim;
-        LOGI("importMeshFile: auto-scaling millimeter model (maxDim=%.1f, scaleFactor=%.4f)",
-             maxDim, scaleFactor);
-    }
-
-    float centerX = (minX + maxX) * 0.5f;
-    float centerZ = (minZ + maxZ) * 0.5f;
-    float baseY = minY;
-
-    for (auto& v : vertices)
-    {
-        v.position[0] = (v.position[0] - centerX) * scaleFactor;
-        v.position[1] = (v.position[1] - baseY) * scaleFactor;
-        v.position[2] = (v.position[2] - centerZ) * scaleFactor;
-    }
-
-    pushUndoState();
-
-    for (auto& obj : m_objects)
-    {
-        obj.isSelected = false;
-    }
-
-    SceneObject newObj;
-    std::string stem = std::filesystem::path(filepath).stem().string();
-    if (stem.empty())
-        stem = "Imported_" + std::to_string(m_objects.size() + 1);
-    newObj.name = stem;
-    newObj.primitiveType = PrimitiveType::Box;
-    newObj.params.csgMode = -1;  // Baked / Custom mesh
-    newObj.position = {0.0f, 0.0f, 0.0f};
-    newObj.rotationDeg = {0.0f, 0.0f, 0.0f};
-    newObj.scale = {1.0f, 1.0f, 1.0f};
-    newObj.isSelected = true;
-    newObj.isNegative = false;
-    newObj.materialPreset = 0;
-    newObj.materialColor = {0.75f, 0.78f, 0.82f};
-    newObj.metallic = 0.35f;
-    newObj.roughness = 0.40f;
-
-    const auto mesh = geometry::ops::drawMesh(vertices[0].position, sizeof(Vertex) / sizeof(float),
-                                              vertices.size(), indices);
-    newObj.cpuVertices =
-        geometry::Primitives::verticesOf(mesh, geometry::Primitives::kDefaultMeshColor);
-    newObj.cpuIndices = mesh.indices;
-    buildPart(newObj);
-    uploadPart(newObj);
-
-    m_objects.push_back(std::move(newObj));
-    m_selectedIndex = static_cast<int>(m_objects.size() - 1);
-    requestFitIfHidden(m_objects.size() - 1);
-
-    uint32_t numTris = static_cast<uint32_t>(m_objects.back().cpuIndices.size() / 3);
-    char outBuf[256];
-    snprintf(outBuf, sizeof(outBuf), "Imported %s (%u tris)", stem.c_str(), numTris);
-    m_importStatus = outBuf;
-    LOGI("%s", outBuf);
-    return true;
 }
 
 void CADApp::refreshDiscoveredFiles()

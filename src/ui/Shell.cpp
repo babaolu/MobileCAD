@@ -161,6 +161,7 @@ void CADApp::renderImGui()
     renderBakeConfirm();
     renderReplaceConfirm();
     renderLoadConfirm();
+    renderImportDialog();
     renderWorkingPopup();
 }
 
@@ -369,7 +370,7 @@ std::string CADApp::sheetTitle() const
 void CADApp::renderSubTabs()
 {
     static const char* const kAddPages[] = {"Shapes", "Building", "Sketch"};
-    static const char* const kEditPages[] = {"Size", "Position", "Material"};
+    static const char* const kEditPages[] = {"Size", "Position", "Material", "Tools"};
     const bool add = m_tab == UiTab::Add;
     const bool edit = m_tab == UiTab::Edit && m_selectedIndex >= 0 &&
                       m_selectedIndex < static_cast<int>(m_objects.size());
@@ -377,7 +378,7 @@ void CADApp::renderSubTabs()
         return;
     ImGui::Indent(dp(16.0f));
     int page = add ? static_cast<int>(m_addPage) : static_cast<int>(m_editPage);
-    if (segmentedTabs(add ? kAddPages : kEditPages, 3, &page, touchTarget(), dp(16.0f)))
+    if (segmentedTabs(add ? kAddPages : kEditPages, add ? 3 : 4, &page, touchTarget(), dp(16.0f)))
     {
         if (add)
             m_addPage = static_cast<AddPage>(page);

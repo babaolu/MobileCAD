@@ -225,6 +225,9 @@ SessionState CADApp::exportSession() const
     s.snapStep = m_snapStep;
     s.newShape = m_newShape;
     s.makeKind = m_makeKind;
+    s.tools = m_tools;
+    s.pendingImport = m_pendingImport;
+    s.importCentre = m_importCentre;
     std::copy(std::begin(m_keptFirst), std::end(m_keptFirst), s.keptFirst);
     std::copy(std::begin(m_keptSecond), std::end(m_keptSecond), s.keptSecond);
 
@@ -286,6 +289,10 @@ void CADApp::importSession(const SessionState& s)
     m_snapStep = s.snapStep;
     m_newShape = s.newShape;
     m_makeKind = s.makeKind;
+    m_tools = s.tools;
+    m_pendingImport = s.pendingImport;
+    m_importNeedOpen = m_pendingImport != nullptr;
+    m_importCentre = s.importCentre;
     std::copy(std::begin(s.keptFirst), std::end(s.keptFirst), m_keptFirst);
     std::copy(std::begin(s.keptSecond), std::end(s.keptSecond), m_keptSecond);
 

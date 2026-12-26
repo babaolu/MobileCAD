@@ -617,117 +617,68 @@ void CADApp::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIn
     // 3. Draw 3D Solid CAD Parts (TRIANGLE_LIST)
     if (m_showSolid)
     {
-        // Pass 1: Opaque +ve Solids (m_pipeline, alpha = 1.0f)
+        const auto drawSolid = [&](const rendering::MeshBuffer& mesh,
+                                   const utils::math::Mat4f& model, const utils::math::Vec3f& color,
+                                   float metallic, float roughness, bool ownColor, float alpha)
+        {
+            const auto n = (view * model).inverted().transposed();
+            PushConstantData pcData{};
+            pcData.mvp = viewProj * model;
+            // The rows of the normal matrix, each with one part of the colour
+            float* rows[3] = {pcData.normalRow0, pcData.normalRow1, pcData.normalRow2};
+            const float rgb[3] = {color.x, color.y, color.z};
+            for (int r = 0; r < 3; ++r)
+            {
+                for (int c = 0; c < 3; ++c)
+                    rows[r][c] = n(r, c);
+                rows[r][3] = rgb[r];
+            }
+            // Metallic, roughness, 0 = vertex colours or 1 = this colour, alpha
+            pcData.pbrParams[0] = metallic;
+            pcData.pbrParams[1] = roughness;
+            pcData.pbrParams[2] = ownColor ? 1.0f : 0.0f;
+            pcData.pbrParams[3] = alpha;
+
+            VkBuffer vertexBuffers[] = {mesh.getVertexBuffer()};
+            VkDeviceSize offsets[] = {0};
+            vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
+            vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                               sizeof(PushConstantData), &pcData);
+            if (mesh.hasIndices())
+            {
+                vkCmdBindIndexBuffer(commandBuffer, mesh.getIndexBuffer(), 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(commandBuffer, mesh.getIndexCount(), 1, 0, 0, 0);
+            }
+            else
+            {
+                vkCmdDraw(commandBuffer, mesh.getVertexCount(), 1, 0, 0);
+            }
+        };
+        const auto drawable = [](const SceneObject& obj)
+        { return obj.solidMesh && obj.solidMesh->getVertexCount() > 0; };
+        const ToolPreview preview = toolPreview();
+        const SceneObject* glass =
+            preview.seeThrough ? &m_objects[static_cast<size_t>(m_selectedIndex)] : nullptr;
+
+        // Pass 1: Solid parts
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
         for (const auto& obj : m_objects)
-        {
-            if (obj.isNegative || !obj.solidMesh || obj.solidMesh->getVertexCount() == 0)
-                continue;
+            if (!obj.isNegative && drawable(obj) && &obj != glass)
+                drawSolid(*obj.solidMesh, obj.getModelMatrix(), obj.materialColor, obj.metallic,
+                          obj.roughness, obj.materialPreset > 0, 1.0f);
 
-            auto model = obj.getModelMatrix();
-            auto normalMatView = (view * model).inverted().transposed();
-
-            PushConstantData pcData{};
-            pcData.mvp = viewProj * model;
-
-            // Row 0 of normal matrix + materialColor.r
-            pcData.normalRow0[0] = normalMatView(0, 0);
-            pcData.normalRow0[1] = normalMatView(0, 1);
-            pcData.normalRow0[2] = normalMatView(0, 2);
-            pcData.normalRow0[3] = obj.materialColor.x;
-
-            // Row 1 of normal matrix + materialColor.g
-            pcData.normalRow1[0] = normalMatView(1, 0);
-            pcData.normalRow1[1] = normalMatView(1, 1);
-            pcData.normalRow1[2] = normalMatView(1, 2);
-            pcData.normalRow1[3] = obj.materialColor.y;
-
-            // Row 2 of normal matrix + materialColor.b
-            pcData.normalRow2[0] = normalMatView(2, 0);
-            pcData.normalRow2[1] = normalMatView(2, 1);
-            pcData.normalRow2[2] = normalMatView(2, 2);
-            pcData.normalRow2[3] = obj.materialColor.z;
-
-            // PBR parameters: metallic, roughness, useMaterialColor (0 = vertex colors, 1 =
-            // material preset), alpha
-            pcData.pbrParams[0] = obj.metallic;
-            pcData.pbrParams[1] = obj.roughness;
-            pcData.pbrParams[2] = (obj.materialPreset > 0) ? 1.0f : 0.0f;
-            pcData.pbrParams[3] = 1.0f;
-
-            VkBuffer vertexBuffers[] = {obj.solidMesh->getVertexBuffer()};
-            VkDeviceSize offsets[] = {0};
-            vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
-
-            if (obj.solidMesh->hasIndices())
-            {
-                vkCmdBindIndexBuffer(commandBuffer, obj.solidMesh->getIndexBuffer(), 0,
-                                     VK_INDEX_TYPE_UINT32);
-                vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                                   sizeof(PushConstantData), &pcData);
-                vkCmdDrawIndexed(commandBuffer, obj.solidMesh->getIndexCount(), 1, 0, 0, 0);
-            }
-            else
-            {
-                vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                                   sizeof(PushConstantData), &pcData);
-                vkCmdDraw(commandBuffer, obj.solidMesh->getVertexCount(), 1, 0, 0);
-            }
-        }
-
-        // Pass 2: Transparent -ve Ghost Cutters (m_ghostPipeline, alpha = 0.38f)
+        // Pass 2: Cut parts in transparent red, and what a tool would make in blue
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_ghostPipeline);
+        if (preview.mesh)
+            for (const auto& place : preview.places)
+                drawSolid(*preview.mesh, place, {0.35f, 0.65f, 1.0f}, 0.10f, 0.60f, true, 0.45f);
         for (const auto& obj : m_objects)
-        {
-            if (!obj.isNegative || !obj.solidMesh || obj.solidMesh->getVertexCount() == 0)
-                continue;
-
-            auto model = obj.getModelMatrix();
-            auto normalMatView = (view * model).inverted().transposed();
-
-            PushConstantData pcData{};
-            pcData.mvp = viewProj * model;
-
-            // Red cutter tint
-            pcData.normalRow0[0] = normalMatView(0, 0);
-            pcData.normalRow0[1] = normalMatView(0, 1);
-            pcData.normalRow0[2] = normalMatView(0, 2);
-            pcData.normalRow0[3] = 0.95f;
-
-            pcData.normalRow1[0] = normalMatView(1, 0);
-            pcData.normalRow1[1] = normalMatView(1, 1);
-            pcData.normalRow1[2] = normalMatView(1, 2);
-            pcData.normalRow1[3] = 0.35f;
-
-            pcData.normalRow2[0] = normalMatView(2, 0);
-            pcData.normalRow2[1] = normalMatView(2, 1);
-            pcData.normalRow2[2] = normalMatView(2, 2);
-            pcData.normalRow2[3] = 0.30f;
-
-            pcData.pbrParams[0] = 0.10f;
-            pcData.pbrParams[1] = 0.60f;
-            pcData.pbrParams[2] = 1.0f;
-            pcData.pbrParams[3] = 0.38f;
-
-            VkBuffer vertexBuffers[] = {obj.solidMesh->getVertexBuffer()};
-            VkDeviceSize offsets[] = {0};
-            vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
-
-            if (obj.solidMesh->hasIndices())
-            {
-                vkCmdBindIndexBuffer(commandBuffer, obj.solidMesh->getIndexBuffer(), 0,
-                                     VK_INDEX_TYPE_UINT32);
-                vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                                   sizeof(PushConstantData), &pcData);
-                vkCmdDrawIndexed(commandBuffer, obj.solidMesh->getIndexCount(), 1, 0, 0, 0);
-            }
-            else
-            {
-                vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                                   sizeof(PushConstantData), &pcData);
-                vkCmdDraw(commandBuffer, obj.solidMesh->getVertexCount(), 1, 0, 0);
-            }
-        }
+            if (obj.isNegative && drawable(obj))
+                drawSolid(*obj.solidMesh, obj.getModelMatrix(), {0.95f, 0.35f, 0.30f}, 0.10f, 0.60f,
+                          true, 0.38f);
+        if (glass && drawable(*glass) && !glass->isNegative)
+            drawSolid(*glass->solidMesh, glass->getModelMatrix(), glass->materialColor,
+                      glass->metallic, glass->roughness, glass->materialPreset > 0, 0.30f);
     }
 
     // 4. Draw Wireframe Feature Lines & Selected Part Highlighting (LINE_LIST)

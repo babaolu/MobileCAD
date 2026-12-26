@@ -45,6 +45,7 @@ void CADApp::renderEditTab()
         renderMaterialPage(idx);
         break;
     case EditPage::Tools:
+        renderToolsPage(idx);
         break;
     }
 }

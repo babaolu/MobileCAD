@@ -306,6 +306,57 @@ struct HistoryState
 
 // CPU-side session data that must survive a window loss (APP_CMD_TERM_WINDOW destroys the
 // Vulkan stack). Holds no Vulkan handles or MeshBuffers.
+enum class ImportUnit : int
+{
+    Millimetre,
+    Centimetre,
+    Metre,
+    Inch,
+    Fit  // its largest side becomes 3 m
+};
+
+// A mesh file that was read and waits for its unit
+struct MeshImport
+{
+    std::string name;
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    utils::math::Vec3f lo;  // its bounds, in the file's unit
+    utils::math::Vec3f hi;
+    bool picked{false};  // through "Open file..."
+};
+
+// Settings of Edit > Tools
+struct ToolSettings
+{
+    int tool{0};  // Pattern, Mirror, Hollow, Slice
+
+    int patternKind{0};  // Line, Grid, Circle
+    int count{3};
+    utils::math::Vec3f spacing{1.0f, 0.0f, 0.0f};
+    int count2{3};
+    utils::math::Vec3f spacing2{0.0f, 0.0f, 1.0f};
+    int circleCount{6};
+    float circleAngle{360.0f};
+    int circleAxis{1};  // 0 X, 1 Y, 2 Z
+    utils::math::Vec3f circleCentre{0.0f, 0.0f, 0.0f};
+    int patternResult{0};  // one part, separate parts
+
+    int mirrorAxis{0};
+    float mirrorPosition{0.0f};
+    bool mirrorKeep{true};
+    bool mirrorJoin{false};
+
+    float wall{0.05f};
+    int openSide{0};  // none, top, bottom, both
+
+    int sliceAxis{1};
+    float slicePosition{0.0f};
+    float sliceTilt1{0.0f};
+    float sliceTilt2{0.0f};
+    int sliceKeep{1};  // the positive side, the other, both
+};
+
 struct SessionState
 {
     HistoryState scene;
@@ -328,6 +379,9 @@ struct SessionState
     float revolveOffset{0.35f};
     geometry::ops::ShapeParams newShape;
     MakeKind makeKind{MakeKind::Extrude};
+    ToolSettings tools;
+    std::shared_ptr<MeshImport> pendingImport;
+    bool importCentre{true};
     std::vector<utils::math::Vec3f> keptFirst[3];
     std::vector<utils::math::Vec3f> keptSecond[3];
     float snapStep{0.25f};

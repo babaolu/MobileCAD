@@ -9,6 +9,7 @@
 #include "app/CADApp.h"
 #include "app/CADAppInternal.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "scene/BimRules.h"
 #include "scene/PartBuilder.h"
 #include "ui/UiTheme.h"
@@ -125,6 +126,8 @@ void CADApp::renderWorkingPopup()
     ImGui::SetNextWindowPos(ImVec2((areaMin.x + areaMax.x) * 0.5f, (areaMin.y + areaMax.y) * 0.5f),
                             ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, visible ? 1.0f : 0.0f);
+    if (!visible)
+        GImGui->DimBgRatio = 0.0f;  // don't darken the screen for a step that is done at once
     if (ImGui::BeginPopupModal(title, nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoSavedSettings))

@@ -65,6 +65,9 @@ void CADApp::initImGui(ANativeWindow* window)
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+#ifdef IMGUI_ENABLE_TEST_ENGINE
+    ImGui::GetCurrentContext()->TestEngineHookItems = true;  // tests/ui_probe.cpp
+#endif
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     // Window positions/sizes persist in internal storage; loaded on the first NewFrame
@@ -201,6 +204,11 @@ void CADApp::loadUiPrefs()
                 if (std::abs(v - allowed) < 0.001f)
                     m_uiSize = allowed;
         }
+        else if (line.rfind("import_unit=", 0) == 0)
+        {
+            m_importUnit = static_cast<ImportUnit>(
+                std::clamp(std::atoi(line.c_str() + 12), 0, static_cast<int>(ImportUnit::Fit)));
+        }
     }
     LOGI("UI prefs: ui_size=%.2f", m_uiSize);
 }
@@ -210,7 +218,7 @@ void CADApp::saveUiPrefs() const
     if (m_uiConfig.dataDir.empty())
         return;
     std::ofstream out(m_uiConfig.dataDir + "/ui_prefs.txt", std::ios::trunc);
-    out << "ui_size=" << m_uiSize << "\n";
+    out << "ui_size=" << m_uiSize << "\nimport_unit=" << static_cast<int>(m_importUnit) << "\n";
     if (!out)
         LOGE("UI prefs: cannot write %s/ui_prefs.txt", m_uiConfig.dataDir.c_str());
 }

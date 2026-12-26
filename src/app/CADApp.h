@@ -2,6 +2,7 @@
 #include <android/native_window.h>
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -22,6 +23,7 @@
 #include "rendering/Pipeline.h"
 #include "rendering/Swapchain.h"
 #include "rendering/VulkanContext.h"
+#include "scene/PartBuilder.h"
 #include "scene/SceneTypes.h"
 #include "utils/math/Ray.h"
 
@@ -62,7 +64,9 @@ class CADApp
     bool saveWorkspace(bool replaceConfirmed = false);
     bool saveMCADX(bool replaceConfirmed = false);
     bool loadScene(const std::string& filepath);  // autosave restore; user loads: requestLoad()
-    bool importMeshFile(const std::string& filepath);
+    // Reads an STL or OBJ file, then asks for its unit (ui/PopupImport.cpp). `picked`: the file is
+    // the app's own copy from "Open file...", deleted once it is read.
+    void importMeshFile(const std::string& path, const std::string& displayName, bool picked);
     void refreshDiscoveredFiles();
     // "Open file..." shows the system picker; its result comes back later through openPickedFile()
     void setOpenFileCallback(std::function<void()> cb) { m_openFileCallback = std::move(cb); }
@@ -362,6 +366,13 @@ class CADApp
     void renderLoadConfirm();
     LoadRequest m_pendingLoad;
     bool m_loadConfirmNeedOpen{false};
+    void renderImportDialog();
+    void startImport(float scale);
+    void setImportStatus(const std::string& text, bool error, bool picked);
+    std::shared_ptr<MeshImport> m_pendingImport;
+    ImportUnit m_importUnit{ImportUnit::Millimetre};  // kept in ui_prefs.txt
+    bool m_importCentre{true};
+    bool m_importNeedOpen{false};
 
     // Lifecycle exit callback
     std::function<void(bool clearSession)> m_exitCallback;
@@ -430,6 +441,45 @@ class CADApp
     std::function<void(JobResult&)> m_jobApply;
     std::function<void()> m_jobUndone;
     bool m_jobPopupNeedOpen{false};
+
+    // Edit > Tools (ui/PanelTools.cpp)
+    static constexpr size_t kMaxSeparateCopies = 200;
+    using ToolStep = std::function<void(const SceneObject&, const SolidWithMaterials&,
+                                        const geometry::ops::Context&, JobResult&)>;
+    struct ToolPreview
+    {
+        const rendering::MeshBuffer* mesh{nullptr};
+        std::vector<utils::math::Mat4f> places;
+        bool seeThrough{false};  // the active part is drawn as glass to show what is inside
+    };
+    void renderToolsPage(size_t index);
+    void renderPatternTool(size_t index);
+    void renderMirrorTool(size_t index, const utils::math::Vec3f& lo, const utils::math::Vec3f& hi);
+    void renderHollowTool(size_t index);
+    void renderSliceTool(size_t index, const utils::math::Vec3f& lo, const utils::math::Vec3f& hi);
+    void planeButtons(float* position, float lo, float hi);
+    void applyPattern(size_t index);
+    void applyMirror(size_t index);
+    void applyHollow(size_t index);
+    void applySlice(size_t index);
+    void runTool(const char* name, size_t index, bool replace, ToolStep make);
+    std::string freeName(const std::string& wanted, const std::vector<std::string>& more) const;
+    static std::pair<utils::math::Vec3f, utils::math::Vec3f> worldBounds(const SceneObject& part);
+    bool toolPreviewVisible() const;
+    ToolPreview toolPreview();
+    void hollowPreview(const SceneObject& part, std::vector<Vertex>& vertices,
+                       std::vector<uint32_t>& indices) const;
+    void slicePreview(const SceneObject& part, std::vector<Vertex>& vertices,
+                      std::vector<uint32_t>& indices) const;
+    ToolSettings m_tools;
+    std::string m_toolsPart;  // the part the planes were placed for
+    const void* m_toolsMesh{nullptr};
+    std::array<float, 16> m_toolsPlace{};
+    std::pair<utils::math::Vec3f, utils::math::Vec3f> m_toolsBounds;
+    std::unique_ptr<rendering::MeshBuffer> m_previewMesh;
+    std::array<float, 7> m_previewKey{};
+    const void* m_previewOf{nullptr};
+    std::array<float, 16> m_previewPlace{};
 
     // 2D Sketch & Extrude / Revolve state
     float m_snapStep{0.25f};  // m; 0: tapped points stay where they are

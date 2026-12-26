@@ -2,6 +2,7 @@
 build/
 build-release/
 build-tests/
+build-probe/
 dist/
 .cxx/
 *.o

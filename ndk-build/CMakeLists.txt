@@ -116,6 +116,7 @@ set(SOURCES
     ../src/ui/UiControls.cpp
     ../src/ui/UiStyle.cpp
     ../src/ui/Popups.cpp
+    ../src/ui/PopupImport.cpp
     ../src/ui/Overlays.cpp
     ../src/ui/PanelHelp.cpp
     ../src/ui/TabParts.cpp
@@ -127,6 +128,7 @@ set(SOURCES
     ../src/ui/ModeBar.cpp
     ../src/ui/PanelBim.cpp
     ../src/ui/PanelShape.cpp
+    ../src/ui/PanelTools.cpp
     ../src/rendering/VulkanContext.cpp
     ../src/rendering/Swapchain.cpp
     ../src/rendering/Pipeline.cpp
@@ -138,6 +140,14 @@ set(SOURCES
     ../external/imgui/backends/imgui_impl_android.cpp
     ../external/imgui/backends/imgui_impl_vulkan.cpp
 )
+
+# Test builds only: writes the labels and places of the controls on screen to a file, so that phone
+# tests can tap controls by name (tests/ui_probe.cpp)
+option(MOBILECAD_UI_PROBE "Let test scripts find controls by name" OFF)
+if(MOBILECAD_UI_PROBE)
+    list(APPEND SOURCES ../tests/ui_probe.cpp)
+    add_compile_definitions(IMGUI_ENABLE_TEST_ENGINE)
+endif()
 
 add_library(mobilecad SHARED ${SOURCES})
 
