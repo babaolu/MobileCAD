@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" width="96" alt="MobileCAD icon: a 3D block shaped like an M">
+
 # MobileCAD
 
 [![Latest Release](https://img.shields.io/github/v/release/babaolu/MobileCAD?color=brightgreen&label=Latest%20Release)](https://github.com/babaolu/MobileCAD/releases/latest)
@@ -16,9 +18,9 @@ The entire engineering toolchain is self-hosting: development builds are configu
 
 ## Download
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-v1.3.0%20(ARM64)-brightgreen?style=for-the-badge&logo=android)](https://github.com/babaolu/MobileCAD/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v1.3.1%20(ARM64)-brightgreen?style=for-the-badge&logo=android)](https://github.com/babaolu/MobileCAD/releases/latest)
 
-This page describes version 1.3.0. It needs **Android 14 or newer** on a 64-bit ARM phone or tablet with Vulkan.
+This page describes version 1.3.1. It needs **Android 14 or newer** on a 64-bit ARM phone or tablet with Vulkan.
 
 - **Release page**: [github.com/babaolu/MobileCAD/releases/latest](https://github.com/babaolu/MobileCAD/releases/latest)
 - **APK**: [`MobileCAD-arm64-v8a.apk`](https://github.com/babaolu/MobileCAD/releases/latest/download/MobileCAD-arm64-v8a.apk), with its SHA-256 in `MobileCAD-arm64-v8a.apk.sha256`
@@ -28,7 +30,7 @@ This page describes version 1.3.0. It needs **Android 14 or newer** on a 64-bit 
 Versions up to 1.2.0 weren't signed with the permanent release key, so Android can't update them to this one. **You must uninstall the old version first, and uninstalling deletes everything saved inside the app.**
 
 1. In the old version, save your project as `.mcad` or `.mcadx`, and check in a file manager that the file is in **Download**.
-2. Uninstall the old version, then install 1.3.0.
+2. Uninstall the old version, then install 1.3.1.
 3. In the File tab, tap **Open file...** and choose your project from Download.
 
 Android doesn't let the new installation replace files the old one made. When you save, MobileCAD puts a new file beside the old one, such as `house_2.mcad`, and tells you its name.
@@ -133,7 +135,8 @@ MobileCAD/
 │       └── simple.frag.spv
 ├── ndk-build/
 │   ├── AndroidManifest.xml          # Canonical APK manifest (hasCode="true", NativeActivity)
-│   └── CMakeLists.txt               # Primary NDK CMake configuration
+│   ├── CMakeLists.txt               # Primary NDK CMake configuration
+│   └── res/                         # App icon (colours per variant: scripts/package_apk.sh)
 ├── scripts/
 │   ├── build_apk.sh                 # Full automated build, package, sign, & install pipeline
 │   ├── build_laptop.sh              # The same on an x86_64 Linux laptop
