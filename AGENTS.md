@@ -141,14 +141,17 @@ src/
 │   ├── CADApp.h                              # CADApp class (all members)
 │   ├── CADApp.cpp                            # Core: ctor/dtor, init, cleanup, undo/redo history, session export/import, autosave
 │   ├── CADAppRender.cpp                      # Vulkan setup (swapchain, render pass, pipelines), drawFrame, recordCommandBuffer, resize
-│   ├── CADAppScene.cpp                       # Geometry rebuilds, materials, CSG, sketch extrude/revolve, wall chain
-│   ├── CADAppIO.cpp                          # .mcad/.mcadx save/load, safe file writing, mesh import
+│   ├── CADAppScene.cpp                       # Geometry rebuilds, materials, sketch points, wall chain
+│   ├── CADAppTools.cpp                       # Worker thread jobs, "Working...", Subtract and Union
+│   ├── BackgroundJob.h                       # One modelling step on its own thread
+│   ├── CADAppIO.cpp                          # .mcad/.mcadx save/load, safe file writing
 │   ├── CADAppExport.cpp                      # STL/OBJ/STEP/DXF export, ask before replacing or save beside
 │   ├── CADAppView.cpp                        # Fit, view directions, eased camera moves
 │   ├── CADAppInput.cpp                       # onTouchEvent: per-action handlers + per-mode tap dispatch
 │   └── CADAppInternal.h                      # LOG macros + declarations shared by the CADApp .cpp files
 ├── scene/
 │   ├── SceneTypes.h                          # PrimitiveParams, SceneObject, HistoryState, SessionState, ...
+│   ├── PartBuilder.{h,cpp}                   # Part values -> mesh; solids with materials (worker and tests)
 │   ├── Floorplan.h                           # Plan outline, layer and door swing, shared by the overlay and DXF
 │   └── BimRules.{h,cpp}                      # BIM limits and opening placement, shared by the UI and rebuilds
 ├── ui/
@@ -161,15 +164,20 @@ src/
 │   ├── ModeBar.cpp                           # setMode() and the bar shown during sketch, wall chain, measure, choose a face
 │   ├── TabParts.cpp                          # Part list, selection, Subtract/Union
 │   ├── TabAdd.cpp                            # Shapes | Building | Sketch
-│   ├── TabEdit.cpp                           # Size | Position | Material of the selected part
+│   ├── TabEdit.cpp                           # Size | Position | Material | Tools of the selected part
 │   ├── TabView.cpp                           # Camera, measure, layers, VSync, UI size, statistics
 │   ├── TabFile.cpp                           # Name, save, open, export, scanner, Help, Exit
 │   ├── PanelBim.cpp                          # BIM inspector (wall, door, window, stair, roof), shown in Edit > Size
+│   ├── PanelShape.cpp                        # "Make a part": Extrude, Revolve, Sweep, Loft, and their Edit > Size
+│   ├── PanelTools.cpp                        # Edit > Tools: Pattern, Mirror, Hollow, Slice and their previews
+│   ├── PopupImport.cpp                       # STL/OBJ import: unit, size, centre
 │   ├── PanelHelp.cpp                         # Help
 │   ├── Popups.cpp                            # Numpad, file-name keyboard, exit flow
 │   └── Overlays.cpp                          # Compass, caliper and blueprint overlays
 ├── io/                                       # SceneSerializer (.mcad), ArchFormat (.mcadx), exporters, importer
-├── geometry/Primitives.h                     # Mesh/manifold builders
+├── geometry/
+│   ├── ModelOps.{h,cpp}                      # General tools on solids. No Android, Vulkan or ImGui
+│   └── Primitives.h                          # Mesh/manifold builders
 ├── rendering/
 │   ├── VulkanContext.{h,cpp}                 # VkInstance, device, surface, command pool, sync ring (2 frames, kMaxFrames=2)
 │   ├── Swapchain.{h,cpp}                     # VkSwapchainKHR & D32_SFLOAT depth buffer (recreated on resize)
@@ -183,6 +191,7 @@ ndk-build/
 ├── CMakeLists.txt                            # Primary CMake entry (vk_video copy, compiler-rt flags, 16KB alignment)
 ├── AndroidManifest.xml                       # Canonical APK manifest (hasCode=true, Vulkan 1.3/1.4)
 └── res/                                      # App icon: adaptive + themed. Colours per variant: scripts/package_apk.sh
+tests/                                        # Laptop tests (run.sh), and ui_probe.cpp for phone tests
 assets/shaders/*.spv                           # Bundled at package time
 scripts/build_apk.sh                          # Automated one-step build & package & install script
 ```
@@ -201,6 +210,7 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 
 | Script | What it does |
 |--------|-------------|
+| `tests/run.sh` | Laptop tests of the geometry and file formats |
 | `scripts/build_apk.sh` | Termux: dev app, automated end-to-end build, 16 KB realignment, packaging, signing, and auto-install |
 | `scripts/build_laptop.sh` | The same on the x86_64 laptop (`--install` to install and launch) |
 | `scripts/release.sh` | Owner only: `--setup-github`, or the laptop fallback that writes `dist/` |
@@ -220,7 +230,19 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 
 > `AGENTS.md` covers the how-to-build facts agents actually miss. Architecture details, testing status, and deeper build diagnostics live in the linked files.
 
+## Slow modelling steps
+
+- Anything that can take longer than a frame or two goes through `CADApp::startJob()`: `work` runs on the worker with copies and returns finished parts or an error; `apply` runs on the main thread after the GPU buffers exist. Only then is the undo state saved, so the scene is always the old one or the finished one.
+- `work` must not touch `CADApp`, Vulkan or ImGui. Pass its `ops::Context` on, or Cancel can't stop it.
+- Get a part's solid from `worldSolid(part)` or `getWorldManifold()`, never from `localManifold`: after Undo and loading, that is empty. An empty result means that the mesh isn't closed.
+
+## Laptop tests
+
+`bash tests/run.sh` builds and runs all of them in about 2 minutes: geometry results, 5,000 random inputs, and both file formats with every older version. Run it after changing `geometry/`, `scene/` or `io/`.
+
 ## Phone tests
+
+- To tap controls by name, build with `MOBILECAD_UI_PROBE=ON` into its own folder (`build-probe`). See `tests/ui_probe.cpp`. Finish with the normal build on the phone.
 
 - MobileCAD on screen means a test is running. The owner relies on this, so never leave it there. The end-of-batch buzz is one long for a pass, three short for a problem.
 - Anything that puts MobileCAD or another app on screen runs through `scripts/on_phone.sh`. Put a whole test (launch, taps, screenshots, logcat) in one command or temporary script, not one `adb` call at a time.

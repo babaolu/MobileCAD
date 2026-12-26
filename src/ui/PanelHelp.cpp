@@ -52,13 +52,19 @@ const HelpTopic kTopics[] = {
       {"Type a value",
        "Tap the number between - and + to open the keypad. Values outside the "
        "allowed range are moved to the nearest allowed one."},
+      {"Sizes",
+       "All lengths are in metres, from 0.01 (1 cm) to 50. The scene reaches 50 m from its "
+       "centre on every side."},
+      {"Working...",
+       "Slow steps show this after a moment. Cancel, or the phone's Back, stops the step and "
+       "leaves everything as it was."},
       {"Undo and Redo",
        "The last 20 changes to parts can be undone. While sketching, use Undo point to remove "
        "the last point."}}},
     {"Parts",
      {{"Add",
        "Choose Box, Cylinder or Sphere in Add > Shapes. The new part is selected and its "
-       "sizes open in Edit."},
+       "sizes open in Edit. A cylinder with 6 segments is a hexagon."},
       {"List",
        "In Parts, tap a name to edit that part. The checkbox includes the part in Subtract and "
        "Union."},
@@ -87,10 +93,59 @@ const HelpTopic kTopics[] = {
        "Polyline and Smooth curve: tap the ground to add points. Freehand: draw with a finger "
        "or the S Pen. Wave, Circle, Ellipse, Square, Rectangle and Triangle: tap to place the "
        "shape in the size you set."},
-      {"Extrude",
-       "Gives the sketch a height. Bevel width rounds or cuts the edges: 1 bevel step is flat, "
-       "2 to 5 are round."},
+      {"Exact points",
+       "Snap tapped points to sets the grid for tapping. Point by numbers adds a point, or "
+       "stamps a shape, at the X and Z you type. X points right and Z towards you."},
+      {"Make a part",
+       "Below the sketch, choose Extrude, Revolve, Sweep or Loft, set the values and tap Make. "
+       "All values can be changed later in Edit > Size. If a part can't be made, MobileCAD says "
+       "why and keeps your sketches."}}},
+    {"Extrude and Revolve",
+     {{"Extrude",
+       "Pulls the sketch up. Bevel width cuts or rounds the edges: 1 bevel step is flat, 2 to 5 "
+       "are round."},
+      {"Twist and Taper",
+       "Twist turns the top against the bottom. Taper sets the size of the top: 1 is the same "
+       "as the bottom, 0 is a point. Turn about chooses what stays in place: the middle of the "
+       "sketch, or the scene origin. Bevel works only without them."},
       {"Revolve", "Turns the sketch around an axis, for example to make a vase or a wheel."}}},
+    {"Sweep and Loft",
+     {{"Sweep",
+       "Carries a profile along a path: a pipe, a handle, a road or a rail. The path is your "
+       "sketch or a helix. The profile is a circle, rectangle, triangle or your sketch."},
+      {"Path",
+       "Closed joins the ends, Smooth curve rounds the corners, and Rise lifts the path evenly "
+       "from its start to its end."},
+      {"Helix",
+       "For springs and screw threads: set the radius, the height per turn and the number of "
+       "turns."},
+      {"Path and profile from sketches",
+       "Sketch the path and tap Use sketch as path. Then sketch the profile. What is up on the "
+       "screen in the Top view is up in the part."},
+      {"Loft",
+       "Blends a bottom outline into a top one, for example a square into a circle. Each can be "
+       "your sketch: tap Use sketch as bottom, then sketch the top. The top can be shifted and "
+       "turned."}}},
+    {"Tools",
+     {{"Where they are",
+       "Select a part and open Edit > Tools. The blue preview shows what Apply will do. The "
+       "tools work on every part whose surface is closed."},
+      {"Pattern",
+       "Repeats the part in a line, a grid or a circle. The counts include the original. One "
+       "part joins all copies, for example gear teeth. Separate parts (200 at most) keep their "
+       "own sizes."},
+      {"Mirror",
+       "Makes a mirror image across X, Y or Z. Keep the original leaves the part in place, and "
+       "Join both halves makes one part of them."},
+      {"Hollow",
+       "Leaves a wall of the thickness you set. Open the top, the bottom or both for a cup or a "
+       "pipe. Do this before adding small details: it is slow for parts with many triangles."},
+      {"Slice",
+       "Cuts the part along a flat plane. Keep one side, the other, or both as two parts."},
+      {"Afterwards",
+       "The result is one solid with a fixed shape that you can move, turn and scale. Undo "
+       "brings the old part back. Building parts lose their editable sizes, so MobileCAD asks "
+       "first."}}},
     {"Material",
      {{"Presets", "Edit > Material sets the colour and finish of the selected part."},
       {"One face only",
@@ -116,6 +171,10 @@ const HelpTopic kTopics[] = {
       {"Open",
        "File opens the project with the current name, any file through Open file..., or one "
        "found by Scan Download. STL and OBJ files are added to the scene as parts."},
+      {"Opening STL and OBJ",
+       "These files don't say which unit they use, so choose it: 3D printing files are mostly in "
+       "mm. The size in the scene is shown before you import. Turn Centre it off for several "
+       "files that belong together, so that they line up."},
       {"Export",
        "STL is for 3D printing, OBJ for other 3D programs, STEP for CAD programs, and DXF for "
        "2D plans with the 3D model. Exports use the project name and go to Download. MobileCAD "

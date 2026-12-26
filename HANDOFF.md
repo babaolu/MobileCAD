@@ -15,10 +15,11 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-26 (Africa/Lagos)._
 
-**Version 1.3.1 is published:** https://github.com/babaolu/MobileCAD/releases/tag/v1.3.1, tag `v1.3.1` on
-`f387ca4`, built and signed on GitHub. It adds the app icon and updates 1.3.0 normally. Only the switch on the
-owner's phone remains. See "Next tasks".
-How releases work: `AGENTS.md`.
+**Version 1.4.0 "General tools" is waiting for the owner's review** on the branch `general-tools`. Nothing is merged
+or released: the owner says "merge", and later "release 1.4.0". The latest published version is 1.3.1 (tag `v1.3.1`).
+
+- After "merge": merge into main with `--no-ff`, push, delete the branch, run the `Release` workflow with an empty
+  version, and update this file.
 
 - Release certificate SHA-256, the same for every release (`scripts/release_cert.sha256`):
   `b827c57a490d2923a4191472b2fcf4c3b6d3dd46b0783eaa14613b64a9c9dc0d`
@@ -33,6 +34,19 @@ How releases work: `AGENTS.md`.
 
 ## Next tasks, in order
 
+### Roadmap
+**Principle: MobileCAD is for building anything.** Prefer general tools that combine. A narrow tool is only an option
+inside a general one.
+
+- **1.4.0 General tools:** waiting for review (see "Now").
+- **1.5.0 Build scripts:** a readable list of steps with named values, played on screen step by step, each a normal
+  undoable action. An agent can build a large model live, and changing one value rebuilds it.
+- **1.6.0 Free surfaces.**
+  - Organic: smooth union, bend, and surface textures, with brain-like folds as one texture.
+  - Terrain: from elevation files or greyscale height pictures; raise, lower, flatten and smooth by finger; colour by
+    height; contour lines; cut and fill volume; OpenStreetMap buildings and roads; scenes several km across.
+- **Later:** rounding any edge, sketches with locked dimensions, true curved surfaces in STEP.
+
 ### Switch the owner's phone to a signed release (owner only)
 `com.mobilecad` there is signed with the debug key, so 1.3.0 and later can't update it. The owner saves their projects to
 Download, uninstalls, installs the latest version from the release page and uses "Open file...". Agents never do this.
@@ -44,7 +58,7 @@ Download, uninstalls, installs the latest version from the release page and uses
 | Task | Result |
 |---|---|
 | Lifecycle | Scene survives app switching (memory) and process death (autosave) |
-| Files | `.mcad` v4 and `.mcadx` v2 keep all BIM values; older versions still load |
+| Files | `.mcad` (v5) and `.mcadx` (v3) keep all values; older versions still load |
 | Dependencies | Pinned in `scripts/deps.lock`; laptop and Termux share one debug key |
 | B. Touch input | One owner per gesture (menu or canvas), system CANCEL handled, drag-to-scroll |
 | Exit flow | Save or discard, then a fresh workspace next launch |
@@ -63,6 +77,13 @@ Download, uninstalls, installs the latest version from the release page and uses
 
 ## Decisions to keep
 
+- **1 unit = 1 metre,** and the scene ends 50 m from its centre (1.4.0).
+- **Shape or solid:** Extrude, Revolve, Sweep and Loft stay editable. Pattern as one part, Mirror, Hollow, Slice, Subtract
+  and Union give a combined solid.
+- **Geometry stays testable:** `geometry/ModelOps` and `scene/PartBuilder` have no Android, Vulkan or ImGui calls.
+- **`ShapeParams::forEachField()` is the only list of the shape values in the file formats.** Append at its end and bump
+  both versions.
+- **File limits live in `io/SceneLimits.h`** and are checked when saving and loading.
 - **Two variants, one manifest.** `scripts/package_apk.sh` sets package, label, debuggable flag, version and SDK
   levels. The version is defined only in `scripts/version.env`.
 - **Releases are signed on GitHub** (owner's decision, 2026-12-25; it replaces signing on the laptop). The key is a
