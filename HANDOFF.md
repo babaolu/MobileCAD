@@ -15,9 +15,9 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-26 (Africa/Lagos)._
 
-**Version 1.3.0 is published:** https://github.com/babaolu/MobileCAD/releases/tag/v1.3.0, tag `v1.3.0` on
-`33e4128`, built and signed on GitHub. **Version 1.3.1 (the new app icon)
-is prepared on main and waits for the owner's "release 1.3.1".** See "Next tasks".
+**Version 1.3.1 is published:** https://github.com/babaolu/MobileCAD/releases/tag/v1.3.1, tag `v1.3.1` on
+`f387ca4`, built and signed on GitHub. It adds the app icon and updates 1.3.0 normally. Only the switch on the
+owner's phone remains. See "Next tasks".
 How releases work: `AGENTS.md`.
 
 - Release certificate SHA-256, the same for every release (`scripts/release_cert.sha256`):
@@ -32,13 +32,6 @@ How releases work: `AGENTS.md`.
 ---
 
 ## Next tasks, in order
-
-### Publish 1.3.1
-1. **Owner:** look at MobileCAD Dev on the home screen, with themed icons off and on, then say "release 1.3.1".
-2. Check that main hasn't moved, start the `Release` workflow with version 1.3.1, and give the owner the run's
-   link. **Only the owner approves it.** Push nothing until it finishes.
-3. Check the published APK: SHA-256, signer (`scripts/release_cert.sha256`), version and commit. If a step fails,
-   show it; delete and retry nothing without asking. Then record here that 1.3.1 is published.
 
 ### Switch the owner's phone to a signed release (owner only)
 `com.mobilecad` there is signed with the debug key, so 1.3.0 and later can't update it. The owner saves their projects to
@@ -64,6 +57,7 @@ Download, uninstalls, installs the latest version from the release page and uses
 | Signing on GitHub | `Release` workflow, `release` environment, shared signing and publishing scripts, `--setup-github` |
 | G. Release setup | Dev and release variants, Android 14 minimum, one version file, save beside files the app can't replace, `release.sh` |
 | I. Fit, undo, exports | Fit button and fitted views, 100 m scenes, positions to 50 m, one undo step per colour drag, exports ask and never damage the old file, project name survives Android closing the app |
+| App icon (1.3.1) | Adaptive icon with a themed layer, own colours for dev and release, release check refuses an APK without one |
 
 ---
 
@@ -76,8 +70,15 @@ Download, uninstalls, installs the latest version from the release page and uses
   `scripts/release_cert.sha256` pins its certificate. `scripts/release.sh` on the laptop is the fallback.
 - **Who starts a release** (owner's decision, 2026-12-26): an agent may start the `Release` workflow with a version
   only after the owner says "release <that version>" in that conversation. It never approves a run.
-- **The app icon's design is final.** Shapes: `ndk-build/res/`; colours per variant: `scripts/package_apk.sh`;
-  README picture: `docs/icon.svg`. Don't change the shapes or colours.
+- **The app icon's design is final.** Don't change the shapes or colours.
+  - Files: `ic_launcher.xml` (in `ndk-build/res/mipmap-anydpi-v26/`), `ic_launcher_foreground.xml` and
+    `ic_launcher_monochrome.xml` (the themed layer; both in `ndk-build/res/drawable/`), and `docs/icon.svg` (README).
+  - Colours, set per variant in `scripts/package_apk.sh`:
+
+    | | background | top | left | right | inside |
+    |---|---|---|---|---|---|
+    | release | `#1D4ED8` | `#6C99FB` | `#FFFFFF` | `#BCD2FF` | `#0F2C7A` |
+    | dev | `#2A2D34` | `#F2B84B` | `#FFFFFF` | `#C9CDD6` | `#14161A` |
 - **Files the app can't replace** (another app's, or from before a reinstall) are never asked about: saves go
   to `<name>_2` and keep that name, exports go to `<name>_2` without renaming the project.
 - **Exit vs leave:** only an explicit Exit clears the workspace. Home and Recents always keep it.
