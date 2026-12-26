@@ -50,9 +50,9 @@ void CADApp::modeButton(ToolMode mode, const char* start, const char* stop)
         setMode(on ? ToolMode::Select : mode);
 }
 
-void CADApp::openSketchSection(SketchSection section)
+void CADApp::openMakeSection()
 {
-    m_showSketchSection = section;
+    m_showMakeSection = true;
     m_addPage = AddPage::Sketch;
     openTab(UiTab::Add);
 }
@@ -146,19 +146,15 @@ void CADApp::renderModeActions()
 {
     if (m_mode == ToolMode::Sketch)
     {
-        ButtonRow row({"Undo point", "Clear", "Extrude...", "Revolve..."}, 4);
+        ButtonRow row({"Undo point", "Clear", "Make a part..."}, 3);
         ImGui::BeginDisabled(m_sketchPoints.empty());
         if (row.button("Undo point"))
             undoSketchPoint();
         if (row.button("Clear"))
             clearSketch();
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(m_sketchPoints.size() < 3);
-        if (row.button("Extrude..."))
-            openSketchSection(SketchSection::Extrude);
-        if (row.button("Revolve..."))
-            openSketchSection(SketchSection::Revolve);
-        ImGui::EndDisabled();
+        if (row.button("Make a part..."))
+            openMakeSection();
     }
     else if (m_mode == ToolMode::WallChain)
     {

@@ -1,14 +1,16 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
-#include <tuple>
 #include <vector>
 
+#include "geometry/ModelOps.h"
 #include "geometry/Primitives.h"
 #include "rendering/Camera.h"
 #include "rendering/MeshBuffer.h"
@@ -33,7 +35,9 @@ enum class PrimitiveType
     ArchDoor,
     ArchWindow,
     ArchStair,
-    ArchRoof
+    ArchRoof,
+    Sweep,
+    Loft
 };
 
 enum class SketchTool : int
@@ -50,6 +54,15 @@ enum class SketchTool : int
 };
 
 // What a tap on the 3D view does. One at a time: CADApp::setMode() is the only way to change it.
+// What "Make a part" does with the sketch
+enum class MakeKind : int
+{
+    Extrude,
+    Revolve,
+    Sweep,
+    Loft
+};
+
 enum class ToolMode : int
 {
     Select,  // the normal state: a tap selects a part
@@ -80,7 +93,8 @@ enum class EditPage : int
 {
     Size,
     Position,
-    Material
+    Material,
+    Tools
 };
 
 enum class SheetState : int
@@ -129,6 +143,11 @@ struct PrimitiveParams
     float roofRidgeHeight{1.8f};
     float roofOverhang{0.3f};
     std::string bimLayer{"A-WALL"};
+
+    // Twist and taper of Extrude, and everything of Sweep and Loft
+    geometry::ops::ShapeParams shape;
+
+    bool operator==(const PrimitiveParams&) const = default;
 };
 
 struct SurfaceMaterial
@@ -139,12 +158,16 @@ struct SurfaceMaterial
     int preset{0};
 };
 
-struct SceneObject
+// Everything a part is made of, without GPU buffers. Undo states, saved files, copies of a part and
+// the worker thread all use this, so a field added here is carried everywhere except by the two
+// file formats in io/.
+struct PartData
 {
     std::string name{"Part_1"};
     PrimitiveType primitiveType{PrimitiveType::Box};
     PrimitiveParams params;
-    std::vector<utils::math::Vec3f> sketchPoints;
+    std::vector<utils::math::Vec3f> sketchPoints;   // outline; path of a sweep; bottom of a loft
+    std::vector<utils::math::Vec3f> sketchPoints2;  // profile of a sweep; top of a loft
     utils::math::Vec3f position{0.0f, 0.0f, 0.0f};
     utils::math::Vec3f rotationDeg{0.0f, 0.0f, 0.0f};
     utils::math::Vec3f scale{1.0f, 1.0f, 1.0f};
@@ -154,73 +177,68 @@ struct SceneObject
     utils::math::Vec3f materialColor{0.75f, 0.78f, 0.82f};
     float metallic{0.35f};
     float roughness{0.40f};
-    manifold::Manifold localManifold;
-
     std::vector<SurfaceMaterial> surfaceMaterials;
     int selectedSurfaceId{-1};  // -1 = Whole Object, 0..K = specific surface
+    std::vector<Vertex> cpuVertices;
+    std::vector<uint32_t> cpuIndices;
+    utils::math::Vec3f aabbMin{-0.8f, -0.6f, -0.8f};
+    utils::math::Vec3f aabbMax{0.8f, 0.6f, 0.8f};
+};
+using SceneObjectSnapshot = PartData;
 
-    int getSurfaceCount() const
-    {
-        int maxId = -1;
-        for (const auto& v : cpuVertices)
-        {
-            int sid = static_cast<int>(std::round(v.pbr[2]));
-            if (sid > maxId)
-                maxId = sid;
-        }
-        return maxId + 1;
-    }
+struct SceneObject : PartData
+{
+    manifold::Manifold localManifold;  // empty: made from the mesh when it is needed
 
-    void ensureSurfaceMaterials()
-    {
-        int count = getSurfaceCount();
-        if (count <= 0)
-            return;
-        if (static_cast<int>(surfaceMaterials.size()) < count)
-        {
-            size_t oldSize = surfaceMaterials.size();
-            surfaceMaterials.resize(count);
-            for (size_t sid = oldSize; sid < static_cast<size_t>(count); ++sid)
-            {
-                bool found = false;
-                for (const auto& v : cpuVertices)
-                {
-                    if (static_cast<int>(std::round(v.pbr[2])) == static_cast<int>(sid))
-                    {
-                        surfaceMaterials[sid].color = {v.color[0], v.color[1], v.color[2]};
-                        surfaceMaterials[sid].metallic = v.pbr[0];
-                        surfaceMaterials[sid].roughness = v.pbr[1];
-                        surfaceMaterials[sid].preset = 8;
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found)
-                {
-                    surfaceMaterials[sid].color = materialColor;
-                    surfaceMaterials[sid].metallic = metallic;
-                    surfaceMaterials[sid].roughness = roughness;
-                    surfaceMaterials[sid].preset = materialPreset;
-                }
-            }
-        }
-    }
+    // Values the mesh was built from. Rebuilding with the same values keeps the mesh, and a change
+    // that can't be built goes back to them.
+    std::optional<PrimitiveParams> builtParams;
+
+    // Lines for the wireframe buffers, filled by buildPart() and emptied by the upload
+    std::vector<Vertex> wireVertices;
+    std::vector<uint32_t> wireIndices;
 
     std::unique_ptr<rendering::MeshBuffer> solidMesh;
     std::unique_ptr<rendering::MeshBuffer> wireframeMesh;
     std::unique_ptr<rendering::MeshBuffer> selectedWireframeMesh;
 
-    std::vector<Vertex> cpuVertices;
-    std::vector<uint32_t> cpuIndices;
-    utils::math::Vec3f aabbMin{-0.8f, -0.6f, -0.8f};
-    utils::math::Vec3f aabbMax{0.8f, 0.6f, 0.8f};
-
     SceneObject() = default;
+    explicit SceneObject(const PartData& data) : PartData(data) {}
     SceneObject(SceneObject&&) noexcept = default;
     SceneObject& operator=(SceneObject&&) noexcept = default;
 
     SceneObject(const SceneObject&) = delete;
     SceneObject& operator=(const SceneObject&) = delete;
+
+    static int surfaceOf(const Vertex& v) { return static_cast<int>(std::lround(v.pbr[2])); }
+
+    int getSurfaceCount() const
+    {
+        int maxId = -1;
+        for (const auto& v : cpuVertices)
+            maxId = std::max(maxId, surfaceOf(v));
+        return maxId + 1;
+    }
+
+    // Gives every surface of the mesh a material: the colours of its first vertex
+    void ensureSurfaceMaterials()
+    {
+        const size_t count = static_cast<size_t>(getSurfaceCount());
+        const size_t known = surfaceMaterials.size();
+        if (known >= count)
+            return;
+        surfaceMaterials.resize(count, {materialColor, metallic, roughness, materialPreset});
+        std::vector<char> found(count - known, 0);
+        for (const auto& v : cpuVertices)
+        {
+            const int sid = surfaceOf(v);
+            if (sid < static_cast<int>(known) || found[static_cast<size_t>(sid) - known])
+                continue;
+            found[static_cast<size_t>(sid) - known] = 1;
+            surfaceMaterials[static_cast<size_t>(sid)] = {
+                {v.color[0], v.color[1], v.color[2]}, v.pbr[0], v.pbr[1], 8};
+        }
+    }
 
     utils::math::Mat4f getModelMatrix() const
     {
@@ -232,77 +250,28 @@ struct SceneObject
                utils::math::Mat4f::scaling(scale);
     }
 
-    manifold::Manifold buildManifoldFromMesh() const
+    manifold::Manifold toWorld(const manifold::Manifold& local) const
     {
-        if (cpuVertices.empty() || cpuIndices.empty())
-            return manifold::Manifold();
-
-        std::map<std::tuple<int64_t, int64_t, int64_t>, uint32_t> coordMap;
-        std::vector<uint32_t> remap(cpuVertices.size());
-        std::vector<float> weldedVerts;
-
-        for (size_t i = 0; i < cpuVertices.size(); ++i)
-        {
-            const auto& p = cpuVertices[i].position;
-            int64_t qx = static_cast<int64_t>(std::round(p[0] * 100000.0f));
-            int64_t qy = static_cast<int64_t>(std::round(p[1] * 100000.0f));
-            int64_t qz = static_cast<int64_t>(std::round(p[2] * 100000.0f));
-            auto key = std::make_tuple(qx, qy, qz);
-            auto it = coordMap.find(key);
-            if (it == coordMap.end())
-            {
-                uint32_t newIdx = static_cast<uint32_t>(weldedVerts.size() / 3);
-                coordMap[key] = newIdx;
-                remap[i] = newIdx;
-                weldedVerts.push_back(p[0]);
-                weldedVerts.push_back(p[1]);
-                weldedVerts.push_back(p[2]);
-            }
-            else
-            {
-                remap[i] = it->second;
-            }
-        }
-
-        std::vector<uint32_t> weldedIndices;
-        weldedIndices.reserve(cpuIndices.size());
-        for (size_t i = 0; i + 2 < cpuIndices.size(); i += 3)
-        {
-            uint32_t i0 = remap[cpuIndices[i]];
-            uint32_t i1 = remap[cpuIndices[i + 1]];
-            uint32_t i2 = remap[cpuIndices[i + 2]];
-            if (i0 != i1 && i1 != i2 && i2 != i0)
-            {
-                weldedIndices.push_back(i0);
-                weldedIndices.push_back(i1);
-                weldedIndices.push_back(i2);
-            }
-        }
-
-        manifold::MeshGL gl;
-        gl.numProp = 3;
-        gl.vertProperties = std::move(weldedVerts);
-        gl.triVerts = std::move(weldedIndices);
-        manifold::Manifold result(gl);
-        return result;
-    }
-
-    manifold::Manifold getWorldManifold() const
-    {
-        manifold::Manifold m = localManifold;
-        if (m.IsEmpty())
-        {
-            m = buildManifoldFromMesh();
-        }
-        m = m.Scale({scale.x, scale.y, scale.z});
+        manifold::Manifold m = local.Scale({scale.x, scale.y, scale.z});
         if (std::abs(rotationDeg.z) > 1e-4f)
             m = m.Rotate(0.0, 0.0, rotationDeg.z);
         if (std::abs(rotationDeg.y) > 1e-4f)
             m = m.Rotate(0.0, rotationDeg.y, 0.0);
         if (std::abs(rotationDeg.x) > 1e-4f)
             m = m.Rotate(rotationDeg.x, 0.0, 0.0);
-        m = m.Translate({position.x, position.y, position.z});
-        return m;
+        return m.Translate({position.x, position.y, position.z});
+    }
+
+    // Empty if the mesh isn't a closed solid
+    manifold::Manifold getWorldManifold() const
+    {
+        if (!localManifold.IsEmpty())
+            return toWorld(localManifold);
+        if (cpuVertices.empty())
+            return {};
+        return toWorld(geometry::ops::solidFromMesh(cpuVertices[0].position,
+                                                    sizeof(Vertex) / sizeof(float),
+                                                    cpuVertices.size(), cpuIndices));
     }
 
     void updateAABB()
@@ -326,29 +295,6 @@ struct SceneObject
             aabbMax.z = std::max(aabbMax.z, v.position[2]);
         }
     }
-};
-
-struct SceneObjectSnapshot
-{
-    std::string name;
-    PrimitiveType primitiveType{PrimitiveType::Box};
-    PrimitiveParams params;
-    std::vector<utils::math::Vec3f> sketchPoints;
-    utils::math::Vec3f position;
-    utils::math::Vec3f rotationDeg;
-    utils::math::Vec3f scale;
-    bool isSelected{false};
-    bool isNegative{false};
-    int materialPreset{0};
-    utils::math::Vec3f materialColor{0.75f, 0.78f, 0.82f};
-    float metallic{0.35f};
-    float roughness{0.40f};
-    utils::math::Vec3f aabbMin;
-    utils::math::Vec3f aabbMax;
-    std::vector<Vertex> cpuVertices;
-    std::vector<uint32_t> cpuIndices;
-    std::vector<SurfaceMaterial> surfaceMaterials;
-    int selectedSurfaceId{-1};
 };
 
 struct HistoryState
@@ -380,7 +326,11 @@ struct SessionState
     float revolveAngle{360.0f};
     int revolveSegments{36};
     float revolveOffset{0.35f};
-    bool snapToGrid{true};
+    geometry::ops::ShapeParams newShape;
+    MakeKind makeKind{MakeKind::Extrude};
+    std::vector<utils::math::Vec3f> keptFirst[3];
+    std::vector<utils::math::Vec3f> keptSecond[3];
+    float snapStep{0.25f};
 
     std::vector<utils::math::Vec3f> wallChainPoints;
     float archWallThickness{0.225f};

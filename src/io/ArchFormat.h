@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "geometry/ModelOps.h"
+#include "io/SceneLimits.h"
 #include "rendering/MeshBuffer.h"
 #include "scene/Floorplan.h"
 #include "utils/math/Mat4.h"
@@ -25,7 +27,7 @@ class ArchFormat
 {
    public:
     static constexpr char MCADX_MAGIC[8] = {'M', 'C', 'A', 'D', 'X', '1', '0', '0'};
-    static constexpr uint32_t MCADX_VERSION = 2;  // reader also accepts 1
+    static constexpr uint32_t MCADX_VERSION = 3;  // the reader also accepts 1 and 2
 
     // Fast CRC32 table calculation
     static uint32_t calculateCRC32(const uint8_t* data, size_t length)
@@ -50,6 +52,13 @@ class ArchFormat
                           const std::string& projectName, const std::string& author,
                           const CameraType& camera)
     {
+        if (!std::all_of(objects.begin(), objects.end(),
+                         [](const auto& o) { return SceneLimits::canSave(o); }))
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                                "ArchFormat: a part is too large for a project file");
+            return false;
+        }
         try
         {
             std::filesystem::path p(filepath);
@@ -203,10 +212,11 @@ class ArchFormat
             payload.write(reinterpret_cast<const char*>(&obj.roughness), sizeof(float));
 
             // Per-Surface Materials
-            uint32_t surfCount = static_cast<uint32_t>(obj.surfaceMaterials.size());
+            const uint32_t surfCount = SceneLimits::savedSurfaceMaterials(obj);
             payload.write(reinterpret_cast<const char*>(&surfCount), sizeof(surfCount));
-            for (const auto& sm : obj.surfaceMaterials)
+            for (uint32_t m = 0; m < surfCount; ++m)
             {
+                const auto& sm = obj.surfaceMaterials[m];
                 payload.write(reinterpret_cast<const char*>(&sm.color.x), sizeof(float));
                 payload.write(reinterpret_cast<const char*>(&sm.color.y), sizeof(float));
                 payload.write(reinterpret_cast<const char*>(&sm.color.z), sizeof(float));
@@ -241,6 +251,18 @@ class ArchFormat
             {
                 payload.write(reinterpret_cast<const char*>(obj.cpuIndices.data()),
                               idxCount * sizeof(uint32_t));
+            }
+
+            // Twist, taper, Sweep, Loft and the second outline (MCADX_VERSION >= 3)
+            const auto writeValue = [&payload](const auto& value)
+            { payload.write(reinterpret_cast<const char*>(&value), sizeof(value)); };
+            geometry::ops::forEachField(obj.params.shape, writeValue);
+            writeValue(static_cast<uint32_t>(obj.sketchPoints2.size()));
+            for (const auto& pt : obj.sketchPoints2)
+            {
+                writeValue(pt.x);
+                writeValue(pt.y);
+                writeValue(pt.z);
             }
 
             // 16-byte chunk alignment padding
@@ -324,9 +346,23 @@ class ArchFormat
         uint64_t payloadSize = 0;
         file.read(reinterpret_cast<char*>(&payloadSize), sizeof(payloadSize));
 
+        // The size is in the header, so check it against the file before making room for it
+        const std::streampos payloadStart = file.tellg();
+        file.seekg(0, std::ios::end);
+        const auto available = static_cast<uint64_t>(file.tellg() - payloadStart);
+        file.seekg(payloadStart);
+        const auto damaged = [&filepath]
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                                "ArchFormat: Truncated or corrupt file %s", filepath.c_str());
+            return false;
+        };
+        if (!file || payloadSize > available)
+            return damaged();
+
         std::string payloadBytes;
         payloadBytes.resize(payloadSize);
-        file.read(&payloadBytes[0], payloadSize);
+        file.read(&payloadBytes[0], static_cast<std::streamsize>(payloadSize));
         file.close();
 
         uint32_t actualCRC32 = calculateCRC32(reinterpret_cast<const uint8_t*>(payloadBytes.data()),
@@ -372,7 +408,7 @@ class ArchFormat
         // CAD Layer Table
         uint32_t numLayers = 0;
         payload.read(reinterpret_cast<char*>(&numLayers), sizeof(numLayers));
-        for (uint32_t i = 0; i < numLayers; ++i)
+        for (uint32_t i = 0; i < numLayers && payload; ++i)
         {
             std::string lName = readString(payload);
             float r, g, b, a, lw;
@@ -388,8 +424,10 @@ class ArchFormat
         // Scene Objects
         uint32_t objCount = 0;
         payload.read(reinterpret_cast<char*>(&objCount), sizeof(objCount));
-        outObjects.clear();
-        outObjects.reserve(objCount);
+        if (!payload)
+            return damaged();
+        std::vector<SceneObjectType> loaded;
+        loaded.reserve(std::min<uint32_t>(objCount, 4096));
 
         for (uint32_t i = 0; i < objCount; ++i)
         {
@@ -479,6 +517,13 @@ class ArchFormat
             // Per-Surface Materials
             uint32_t surfCount = 0;
             payload.read(reinterpret_cast<char*>(&surfCount), sizeof(surfCount));
+            // The vertex count that limits it comes later; the rest of the file does too
+            const auto fits = [&payload, &payloadBytes](size_t count, size_t size) {
+                return payload &&
+                       count * size <= payloadBytes.size() - static_cast<size_t>(payload.tellg());
+            };
+            if (!fits(surfCount, 24))
+                return damaged();
             obj.surfaceMaterials.resize(surfCount);
             for (uint32_t s = 0; s < surfCount; ++s)
             {
@@ -500,6 +545,8 @@ class ArchFormat
             // Sketch Points
             uint32_t ptCount = 0;
             payload.read(reinterpret_cast<char*>(&ptCount), sizeof(ptCount));
+            if (ptCount > SceneLimits::kMaxPoints || !fits(ptCount, 12))
+                return damaged();
             obj.sketchPoints.resize(ptCount);
             for (uint32_t p = 0; p < ptCount; ++p)
             {
@@ -511,6 +558,9 @@ class ArchFormat
             // CPU Vertices & Indices
             uint32_t vCount = 0;
             payload.read(reinterpret_cast<char*>(&vCount), sizeof(vCount));
+            if (vCount > SceneLimits::kMaxVertices || !fits(vCount, sizeof(rendering::Vertex)) ||
+                surfCount > SceneLimits::maxSurfaceMaterials(vCount))
+                return damaged();
             obj.cpuVertices.resize(vCount);
             if (vCount > 0)
             {
@@ -520,11 +570,33 @@ class ArchFormat
 
             uint32_t idxCount = 0;
             payload.read(reinterpret_cast<char*>(&idxCount), sizeof(idxCount));
+            if (idxCount > SceneLimits::kMaxIndices || !fits(idxCount, sizeof(uint32_t)))
+                return damaged();
             obj.cpuIndices.resize(idxCount);
             if (idxCount > 0)
             {
                 payload.read(reinterpret_cast<char*>(obj.cpuIndices.data()),
                              idxCount * sizeof(uint32_t));
+            }
+
+            // Twist, taper, Sweep, Loft and the second outline (MCADX_VERSION >= 3)
+            if (version >= 3)
+            {
+                const auto readValue = [&payload](auto& value)
+                { payload.read(reinterpret_cast<char*>(&value), sizeof(value)); };
+                geometry::ops::forEachField(obj.params.shape, readValue);
+                uint32_t count = 0;
+                readValue(count);
+                if (count > SceneLimits::kMaxPoints || !fits(count, 12))
+                    return damaged();
+                obj.sketchPoints2.resize(count);
+                for (auto& pt : obj.sketchPoints2)
+                {
+                    readValue(pt.x);
+                    readValue(pt.y);
+                    readValue(pt.z);
+                }
+                geometry::ops::clampShapeParams(obj.params.shape);
             }
 
             // Read past 16-byte alignment padding
@@ -537,9 +609,12 @@ class ArchFormat
                 payload.read(pad, padBytes);
             }
 
+            if (!payload || !SceneLimits::validMesh(obj))
+                return damaged();
             obj.updateAABB();
-            outObjects.push_back(std::move(obj));
+            loaded.push_back(std::move(obj));
         }
+        outObjects = std::move(loaded);
 
         __android_log_print(ANDROID_LOG_INFO, "MobileCAD",
                             "ArchFormat: Successfully loaded %zu objects from %s",

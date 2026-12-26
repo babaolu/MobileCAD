@@ -147,7 +147,14 @@ void statusText(const std::string& text)
     const bool problem = lower.find("error") != std::string::npos ||
                          lower.find("fail") != std::string::npos ||
                          lower.find("cannot") != std::string::npos;
-    ImGui::TextColored(problem ? theme::kErrorText : theme::kSuccess, "%s", text.c_str());
+    statusText(text, problem);
+}
+
+void statusText(const std::string& text, bool problem)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, problem ? theme::kErrorText : theme::kSuccess);
+    ImGui::TextWrapped("%s", text.c_str());
+    ImGui::PopStyleColor();
 }
 
 bool segmentedTabs(const char* const labels[], int count, int* current, float height,

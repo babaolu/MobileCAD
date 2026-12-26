@@ -2,12 +2,16 @@
 
 #include <android/log.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
+
+#include "geometry/ModelOps.h"
+#include "io/SceneLimits.h"
 
 namespace io
 {
@@ -16,14 +20,20 @@ class SceneSerializer
 {
    public:
     static constexpr uint32_t MCAD_MAGIC = 0x4441434D;  // 'M', 'C', 'A', 'D'
-    static constexpr uint32_t MCAD_VERSION = 4;
-    static constexpr uint32_t kMaxStringLen = 4096;
-    static constexpr uint32_t kMaxSurfaceMaterials = 4096;
+    static constexpr uint32_t MCAD_VERSION = 5;
+    static constexpr uint32_t kMaxStringLen = SceneLimits::kMaxNameLength + 1;
 
     template <typename SceneObjectType>
     static bool saveWorkspace(const std::string& filepath,
                               const std::vector<SceneObjectType>& objects)
     {
+        if (!std::all_of(objects.begin(), objects.end(),
+                         [](const auto& o) { return SceneLimits::canSave(o); }))
+        {
+            __android_log_print(ANDROID_LOG_ERROR, "MobileCAD",
+                                "SceneSerializer: a part is too large for a project file");
+            return false;
+        }
         try
         {
             std::filesystem::path p(filepath);
@@ -173,9 +183,11 @@ class SceneSerializer
             writeString(file, prm.bimLayer);
 
             // Per-surface materials (MCAD_VERSION >= 3)
-            writePod(file, static_cast<uint32_t>(obj.surfaceMaterials.size()));
-            for (const auto& sm : obj.surfaceMaterials)
+            const uint32_t materialCount = SceneLimits::savedSurfaceMaterials(obj);
+            writePod(file, materialCount);
+            for (uint32_t m = 0; m < materialCount; ++m)
             {
+                const auto& sm = obj.surfaceMaterials[m];
                 writePod(file, sm.color.x);
                 writePod(file, sm.color.y);
                 writePod(file, sm.color.z);
@@ -189,6 +201,17 @@ class SceneSerializer
             writePod(file, prm.doorOffset);
             writePod(file, prm.windowOffset);
             writePod(file, prm.openingFrameWidth);
+
+            // Twist, taper, Sweep, Loft and the second outline (MCAD_VERSION >= 5)
+            geometry::ops::forEachField(prm.shape,
+                                        [&file](const auto& value) { writePod(file, value); });
+            writePod(file, static_cast<uint32_t>(obj.sketchPoints2.size()));
+            for (const auto& sp : obj.sketchPoints2)
+            {
+                writePod(file, sp.x);
+                writePod(file, sp.y);
+                writePod(file, sp.z);
+            }
         }
 
         file.close();
@@ -234,7 +257,7 @@ class SceneSerializer
         }
 
         std::vector<SceneObjectType> loadedObjects;
-        loadedObjects.reserve(objCount);
+        loadedObjects.reserve(std::min<uint32_t>(objCount, 4096));
 
         for (uint32_t i = 0; i < objCount; ++i)
         {
@@ -331,7 +354,7 @@ class SceneSerializer
             // Sketch points
             uint32_t spCount = 0;
             file.read(reinterpret_cast<char*>(&spCount), sizeof(spCount));
-            if (!file || spCount >= 1000000)
+            if (!file || spCount > SceneLimits::kMaxPoints)
             {
                 return failTruncated(filepath);
             }
@@ -349,7 +372,7 @@ class SceneSerializer
             // CPU Vertices
             uint32_t vCount = 0;
             file.read(reinterpret_cast<char*>(&vCount), sizeof(vCount));
-            if (!file || vCount >= 5000000)
+            if (!file || vCount > SceneLimits::kMaxVertices)
             {
                 return failTruncated(filepath);
             }
@@ -363,7 +386,7 @@ class SceneSerializer
             // CPU Indices
             uint32_t idxCount = 0;
             file.read(reinterpret_cast<char*>(&idxCount), sizeof(idxCount));
-            if (!file || idxCount >= 15000000)
+            if (!file || idxCount > SceneLimits::kMaxIndices)
             {
                 return failTruncated(filepath);
             }
@@ -390,7 +413,8 @@ class SceneSerializer
                           readPod(file, prm.stairWidth) && readPod(file, prm.roofWidth) &&
                           readPod(file, prm.roofLength) && readPod(file, prm.roofRidgeHeight) &&
                           readPod(file, prm.roofOverhang) && readString(file, prm.bimLayer) &&
-                          readPod(file, smCount) && smCount <= kMaxSurfaceMaterials;
+                          readPod(file, smCount) &&
+                          smCount <= SceneLimits::maxSurfaceMaterials(vCount);
                 if (!ok)
                 {
                     return failTruncated(filepath);
@@ -429,7 +453,29 @@ class SceneSerializer
                 }
             }
 
-            if (!file)
+            // Twist, taper, Sweep, Loft and the second outline (MCAD_VERSION >= 5)
+            if (version >= 5)
+            {
+                bool ok = true;
+                geometry::ops::forEachField(obj.params.shape,
+                                            [&](auto& value) { ok = ok && readPod(file, value); });
+                uint32_t count = 0;
+                if (!ok || !readPod(file, count) || count > SceneLimits::kMaxPoints)
+                {
+                    return failTruncated(filepath);
+                }
+                obj.sketchPoints2.resize(count);
+                for (auto& sp : obj.sketchPoints2)
+                {
+                    if (!(readPod(file, sp.x) && readPod(file, sp.y) && readPod(file, sp.z)))
+                    {
+                        return failTruncated(filepath);
+                    }
+                }
+                geometry::ops::clampShapeParams(obj.params.shape);
+            }
+
+            if (!file || !SceneLimits::validMesh(obj))
             {
                 return failTruncated(filepath);
             }

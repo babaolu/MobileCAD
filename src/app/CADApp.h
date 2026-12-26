@@ -11,6 +11,7 @@
 #include <tuple>
 #include <vector>
 
+#include "app/BackgroundJob.h"
 #include "geometry/Primitives.h"
 #include "imgui.h"
 #include "io/ArchFormat.h"
@@ -54,7 +55,9 @@ class CADApp
     // CAD Scene & Parametric Modeling controls
     void setPrimitive(PrimitiveType type);
     void rebuildGeometry();
-    void rebuildObjectGeometry(size_t index);
+    // Builds the part again from its values: at once, or on the worker if that is slow. If the
+    // values can't be built it goes back to the last ones that could, says why and returns false.
+    bool rebuildObjectGeometry(size_t index);
     // Project saves replace only the session's own file unless replaceConfirmed; see requestSave()
     bool saveWorkspace(bool replaceConfirmed = false);
     bool saveMCADX(bool replaceConfirmed = false);
@@ -90,13 +93,14 @@ class CADApp
     void rebuildSketchMesh();
     void undoSketchPoint();
     void clearSketch();
-    void extrudeSketchToPart();
-    void revolveSketchToPart();
 
     // History & Undo / Redo controls
     HistoryState captureCurrentState() const;
     void restoreState(const HistoryState& state);
     void pushUndoState();
+    void dropUnusedUndoState();  // the change it was saved for didn't happen
+    // Stops a running modelling step and waits for it; the scene stays as it is
+    void cancelJob();
     void undo();
     void redo();
     size_t getUndoCount() const { return m_undoStack.size(); }
@@ -367,13 +371,7 @@ class CADApp
     ToolMode m_mode{ToolMode::Select};
     float m_modeBarH{0.0f};  // height in px of the mode bar drawn in this frame, 0 without one
     // Section of the sketch page to scroll to when it is shown next
-    enum class SketchSection
-    {
-        None,
-        Extrude,
-        Revolve
-    };
-    SketchSection m_showSketchSection{SketchSection::None};
+    bool m_showMakeSection{false};  // scroll the Sketch page to "Make a part"
     UiTab m_tab{UiTab::Parts};
     AddPage m_addPage{AddPage::Shapes};
     EditPage m_editPage{EditPage::Size};
@@ -394,6 +392,7 @@ class CADApp
     int m_selectedIndex{0};
     bool m_multiSelectTapMode{false};
     std::string m_csgStatus;
+    bool m_csgStatusIsError{false};
     std::unique_ptr<rendering::MeshBuffer> m_gridMesh;
 
     // CSG operations
@@ -404,15 +403,38 @@ class CADApp
         Union
     };
     std::vector<size_t> csgPositiveParts(CsgOp op) const;
-    void requestCsgOp(CsgOp op);  // asks first when editable BIM parts would be baked
+    std::vector<size_t> csgCutters() const;
+    void requestCsgOp(CsgOp op);
     void applyCsgSubtract();
-    void applyUnionOrGroup();
-    CsgOp m_pendingCsgOp{CsgOp::None};
-    std::string m_pendingCsgNames;
-    bool m_csgConfirmNeedOpen{false};
+    void applyUnion();
+    // Runs `go`, but asks first if building parts among `parts` would lose their editable sizes
+    void askBeforeBaking(const std::vector<size_t>& parts, std::function<void()> go);
+    void renderBakeConfirm();
+    std::function<void()> m_bakeGo;
+    std::string m_bakeNames;
+    bool m_bakeConfirmNeedOpen{false};
+
+    // Slow modelling steps (CADAppTools.cpp). `work` runs on the worker with copies of its input;
+    // the main thread then makes the GPU buffers and calls `apply`. Until then the scene is the old
+    // one, and nothing can be edited. `undone` runs if there is no result.
+    void startJob(const std::string& name, BackgroundJob::Work work,
+                  std::function<void(JobResult&)> apply, std::function<void()> undone = nullptr);
+    void finishJob();  // once per frame
+    void renderWorkingPopup();
+    void applyResult(JobResult& result, const std::vector<int>& places, std::vector<size_t> used);
+    std::shared_ptr<const std::vector<SceneObject>> copyParts(
+        const std::vector<size_t>& indices) const;
+    void uploadPart(SceneObject& part);  // GPU buffers for the part's mesh
+    std::unique_ptr<BackgroundJob> m_job;
+    std::string m_jobName;
+    std::function<void(JobResult&)> m_jobApply;
+    std::function<void()> m_jobUndone;
+    bool m_jobPopupNeedOpen{false};
 
     // 2D Sketch & Extrude / Revolve state
-    bool m_snapToGrid{true};
+    float m_snapStep{0.25f};  // m; 0: tapped points stay where they are
+    float snapped(float v) const;
+    void addFreehandPoint(float x, float y);
     SketchTool m_sketchTool{SketchTool::Polyline};
     float m_sketchDimX{1.6f};
     float m_sketchDimZ{1.2f};
@@ -424,10 +446,46 @@ class CADApp
     int m_revolveSegments{36};
     float m_revolveOffset{0.35f};
     std::vector<utils::math::Vec3f> m_sketchPoints;
+    float m_typedX{0.0f};  // "Point by numbers"
+    float m_typedZ{0.0f};
+
+    // Making parts from sketches (ui/PanelShape.cpp)
+    MakeKind m_makeKind{MakeKind::Extrude};
+    geometry::ops::ShapeParams m_newShape;
+    // Kept sketches: [1] a sweep's path and profile, [2] a loft's bottom and top
+    std::vector<utils::math::Vec3f> m_keptFirst[3];
+    std::vector<utils::math::Vec3f> m_keptSecond[3];
+    // The values being edited: those of the next part or of an existing one
+    struct ShapeEdit
+    {
+        std::function<geometry::ops::ShapeParams*()> target;
+        std::function<void()> changed;
+        bool ofPart;
+        bool hasFirst;  // the part has a sketch for its path or bottom
+        bool hasSecond;
+    };
+    bool shapeNumber(const ShapeEdit& e, const char* label,
+                     float geometry::ops::ShapeParams::*field, float step, float min, float max,
+                     const char* format);
+    bool shapeChoice(const ShapeEdit& e, const char* label, int geometry::ops::ShapeParams::*field,
+                     const char* const names[], int count);
+    bool shapeCheck(const ShapeEdit& e, const char* label, int geometry::ops::ShapeParams::*field);
+    void renderExtrudeControls(const ShapeEdit& e);
+    void renderSweepControls(const ShapeEdit& e);
+    void renderLoftControls(const ShapeEdit& e);
+    void renderKeptSketch(const char* role, std::vector<utils::math::Vec3f>& kept,
+                          size_t minPoints);
+    std::vector<utils::math::Vec3f> sketchOutline(bool path);
+    std::string newShapeInputs(std::vector<utils::math::Vec3f>* first,
+                               std::vector<utils::math::Vec3f>* second);
+    void renderMakeSection();
+    void makeShapeFromSketch();
+    void renderSketchedPartSizes(size_t index);
     std::unique_ptr<rendering::MeshBuffer> m_sketchLineMesh;
 
     // History state
     static constexpr size_t kMaxHistory = 20;
+    static constexpr size_t kMaxHistoryBytes = 256u << 20;  // fewer steps for heavy scenes
     std::vector<HistoryState> m_undoStack;
     std::vector<HistoryState> m_redoStack;
 
@@ -506,7 +564,7 @@ class CADApp
     std::string sheetTitle() const;
     void renderModeBar(const ShellLayout& l);
     void renderModeActions();
-    void openSketchSection(SketchSection section);
+    void openMakeSection();
     // Button that starts a mode from its tab, or ends it
     void modeButton(ToolMode mode, const char* start, const char* stop);
     void renderViewButtons(const ShellLayout& l);
@@ -523,11 +581,12 @@ class CADApp
     void renderSketchPage();
     void addShape(PrimitiveType type);
     void addBuildingElement(PrimitiveType type);
-    void stampSketchShape();  // at the origin
-    void editNewPart();       // opens Edit > Size
+    void stampSketchShape(float x, float z);  // at the origin
+    void editNewPart();                       // opens Edit > Size
     void renderEditTab();
     void renderSizePage(size_t selIdx);
     void renderMaterialPage(size_t selIdx);
+    void renderFaceTarget(SceneObject& obj);
     void renderViewTab();
     void renderMeasureControls();
     void renderStats();
@@ -575,9 +634,11 @@ class CADApp
                         std::function<void()> onChanged = nullptr);
     bool drawIntControl(const char* label, IntTarget target, int step, int minVal, int maxVal,
                         std::function<void()> onChanged = nullptr);
+    void renderBevelControls(FloatTarget width, IntTarget steps, bool plain,
+                             std::function<void()> changed);
     bool drawVec3Control(const char* label, Vec3Target target, float step, float minVal,
                          float maxVal, float resetVal = 0.0f,
-                         std::function<void()> onChanged = nullptr);
+                         std::function<void()> onChanged = nullptr, bool lengths = false);
     void openNumpad(const char* title, float initialValue, float minVal, float maxVal,
                     float defaultVal, const char* format, std::function<void(float)> apply);
     void renderNumpadPopup();
@@ -599,7 +660,6 @@ class CADApp
     void exitStepBack();
     void saveAndExit();
     void renderExitFlow();
-    void renderCsgBakeConfirm();
 
     // Touch window behaviour (call between Begin and End of the window)
     void keepCurrentWindowOnScreen();

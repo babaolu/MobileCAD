@@ -744,7 +744,7 @@ void CADApp::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIn
                                ? obj.selectedWireframeMesh.get()
                                : obj.wireframeMesh.get();
 
-        if (!meshToDraw || meshToDraw->getVertexCount() == 0)
+        if (!meshToDraw || !meshToDraw->hasIndices())
             continue;
 
         auto model = obj.getModelMatrix();
@@ -758,7 +758,8 @@ void CADApp::recordCommandBuffer(VkCommandBuffer commandBuffer, uint32_t imageIn
         vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
         vkCmdPushConstants(commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0,
                            sizeof(PushConstantData), &pcData);
-        vkCmdDraw(commandBuffer, meshToDraw->getVertexCount(), 1, 0, 0);
+        vkCmdBindIndexBuffer(commandBuffer, meshToDraw->getIndexBuffer(), 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(commandBuffer, meshToDraw->getIndexCount(), 1, 0, 0, 0);
     }
 
     // 4. Render Dear ImGui Viewport Overlay

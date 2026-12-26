@@ -22,6 +22,7 @@
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
 #include "scene/BimRules.h"
+#include "scene/PartBuilder.h"
 #include "utils/math/Mat4.h"
 
 namespace app
@@ -98,29 +99,7 @@ HistoryState CADApp::captureCurrentState() const
     state.wallChainPoints = m_wallChainPoints;
     state.objects.reserve(m_objects.size());
     for (const auto& obj : m_objects)
-    {
-        SceneObjectSnapshot snap;
-        snap.name = obj.name;
-        snap.primitiveType = obj.primitiveType;
-        snap.params = obj.params;
-        snap.sketchPoints = obj.sketchPoints;
-        snap.position = obj.position;
-        snap.rotationDeg = obj.rotationDeg;
-        snap.scale = obj.scale;
-        snap.isSelected = obj.isSelected;
-        snap.isNegative = obj.isNegative;
-        snap.materialPreset = obj.materialPreset;
-        snap.materialColor = obj.materialColor;
-        snap.metallic = obj.metallic;
-        snap.roughness = obj.roughness;
-        snap.aabbMin = obj.aabbMin;
-        snap.aabbMax = obj.aabbMax;
-        snap.cpuVertices = obj.cpuVertices;
-        snap.cpuIndices = obj.cpuIndices;
-        snap.surfaceMaterials = obj.surfaceMaterials;
-        snap.selectedSurfaceId = obj.selectedSurfaceId;
-        state.objects.push_back(std::move(snap));
-    }
+        state.objects.push_back(obj);  // the PartData in it
     return state;
 }
 
@@ -130,66 +109,26 @@ void CADApp::restoreState(const HistoryState& state)
         return;
     m_dirty = true;
 
-    auto device = m_vkContext->getDevice();
-    auto physDevice = m_vkContext->getPhysicalDevice();
-
-    m_objects.clear();
-    m_objects.reserve(state.objects.size());
-
+    std::vector<SceneObject> objects;
+    objects.reserve(state.objects.size());
     for (const auto& snap : state.objects)
     {
-        SceneObject obj;
-        obj.name = snap.name;
-        obj.primitiveType = snap.primitiveType;
-        obj.params = snap.params;
-        obj.sketchPoints = snap.sketchPoints;
-        obj.position = snap.position;
-        obj.rotationDeg = snap.rotationDeg;
-        obj.scale = snap.scale;
-        obj.isSelected = snap.isSelected;
-        obj.isNegative = snap.isNegative;
-        obj.materialPreset = snap.materialPreset;
-        obj.materialColor = snap.materialColor;
-        obj.metallic = snap.metallic;
-        obj.roughness = snap.roughness;
-        obj.aabbMin = snap.aabbMin;
-        obj.aabbMax = snap.aabbMax;
-        obj.cpuVertices = snap.cpuVertices;
-        obj.cpuIndices = snap.cpuIndices;
-        obj.surfaceMaterials = snap.surfaceMaterials;
-        obj.selectedSurfaceId = snap.selectedSurfaceId;
-
-        if (!obj.cpuVertices.empty() && obj.cpuIndices.size() >= 3)
-        {
-            obj.solidMesh = std::make_unique<rendering::MeshBuffer>(
-                device, physDevice, obj.cpuVertices, obj.cpuIndices);
-
-            auto wireLines =
-                geometry::Primitives::createWireframeLines(obj.cpuVertices, obj.cpuIndices);
-            obj.wireframeMesh =
-                std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-            auto selectedWireLines = wireLines;
-            for (auto& v : selectedWireLines)
-            {
-                v.color[0] = 1.0f;
-                v.color[1] = 0.78f;
-                v.color[2] = 0.10f;
-            }
-            obj.selectedWireframeMesh =
-                std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
-
-            obj.localManifold = obj.buildManifoldFromMesh();
-        }
-
-        m_objects.push_back(std::move(obj));
+        SceneObject& obj = objects.emplace_back(snap);
         // The snapshot mesh of a legacy BIM part with a CSG op is stale once it is reset
-        if (normalizeLegacyBim(m_objects.back()))
+        if (normalizeLegacyBim(obj))
         {
-            LOGI("restore: %s reset to an editable BIM part", m_objects.back().name.c_str());
-            rebuildObjectGeometry(m_objects.size() - 1);
+            LOGI("restore: %s reset to an editable BIM part", obj.name.c_str());
+            buildPart(obj);
         }
+        else
+        {
+            obj.builtParams = obj.params;
+            buildWireframe(obj);
+        }
+        if (!obj.cpuVertices.empty() && obj.cpuIndices.size() >= 3)
+            uploadPart(obj);
     }
+    m_objects = std::move(objects);
 
     m_selectedIndex = state.selectedIndex;
     if (m_selectedIndex >= static_cast<int>(m_objects.size()))
@@ -207,11 +146,33 @@ void CADApp::pushUndoState()
 {
     m_dirty = true;  // every undoable edit pushes here first
     m_undoStack.push_back(captureCurrentState());
-    if (m_undoStack.size() > kMaxHistory)
+    size_t bytes = 0;
+    size_t keep = 0;
+    for (auto state = m_undoStack.rbegin(); state != m_undoStack.rend() && keep < kMaxHistory;
+         ++state, ++keep)
     {
-        m_undoStack.erase(m_undoStack.begin());
+        for (const PartData& part : state->objects)
+            bytes += part.cpuVertices.size() * sizeof(Vertex) +
+                     part.cpuIndices.size() * sizeof(uint32_t);
+        if (keep >= 2 && bytes > kMaxHistoryBytes)
+            break;
     }
+    m_undoStack.erase(m_undoStack.begin(), m_undoStack.end() - static_cast<long>(keep));
     m_redoStack.clear();
+}
+
+void CADApp::dropUnusedUndoState()
+{
+    if (m_undoStack.empty())
+        return;
+    // A press that is held makes one undo state for many steps: keep it if any of them worked
+    const auto& before = m_undoStack.back().objects;
+    const bool unused =
+        std::equal(before.begin(), before.end(), m_objects.begin(), m_objects.end(),
+                   [](const PartData& a, const PartData& b)
+                   { return a.primitiveType == b.primitiveType && a.params == b.params; });
+    if (unused)
+        m_undoStack.pop_back();
 }
 
 void CADApp::undo()
@@ -261,7 +222,11 @@ SessionState CADApp::exportSession() const
     s.revolveAngle = m_revolveAngle;
     s.revolveSegments = m_revolveSegments;
     s.revolveOffset = m_revolveOffset;
-    s.snapToGrid = m_snapToGrid;
+    s.snapStep = m_snapStep;
+    s.newShape = m_newShape;
+    s.makeKind = m_makeKind;
+    std::copy(std::begin(m_keptFirst), std::end(m_keptFirst), s.keptFirst);
+    std::copy(std::begin(m_keptSecond), std::end(m_keptSecond), s.keptSecond);
 
     s.wallChainPoints = m_wallChainPoints;
     s.archWallThickness = m_archWallThickness;
@@ -318,7 +283,11 @@ void CADApp::importSession(const SessionState& s)
     m_revolveAngle = s.revolveAngle;
     m_revolveSegments = s.revolveSegments;
     m_revolveOffset = s.revolveOffset;
-    m_snapToGrid = s.snapToGrid;
+    m_snapStep = s.snapStep;
+    m_newShape = s.newShape;
+    m_makeKind = s.makeKind;
+    std::copy(std::begin(s.keptFirst), std::end(s.keptFirst), m_keptFirst);
+    std::copy(std::begin(s.keptSecond), std::end(s.keptSecond), m_keptSecond);
 
     m_wallChainPoints = s.wallChainPoints;
     m_archWallThickness = s.archWallThickness;
@@ -343,10 +312,7 @@ void CADApp::importSession(const SessionState& s)
     m_showWireframe = s.showWireframe;
     setVsync(s.vsync);  // flags a swapchain rebuild if it differs from the init default
 
-    if (!m_sketchPoints.empty())
-    {
-        rebuildSketchMesh();
-    }
+    rebuildSketchMesh();
     m_dirty = s.dirty;  // after the rebuilds above, which mark the scene dirty
 }
 
@@ -444,6 +410,7 @@ void CADApp::restoreProjectRecord(const std::string& autosavePath)
 
 void CADApp::cleanup()
 {
+    cancelJob();
     if (!m_initialized)
         return;
 

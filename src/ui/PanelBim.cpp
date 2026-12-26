@@ -57,6 +57,10 @@ const char* CADApp::partTypeName(const SceneObject& obj)
         return "Extruded sketch";
     case PrimitiveType::Revolve:
         return "Revolved sketch";
+    case PrimitiveType::Sweep:
+        return "Sweep";
+    case PrimitiveType::Loft:
+        return "Loft";
     default:
         return "Part";
     }

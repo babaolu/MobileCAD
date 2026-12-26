@@ -33,6 +33,7 @@ void applyTouchDragScroll();
 void groupTitle(const char* title);
 // Result of the last action: red if it reports a problem, else green
 void statusText(const std::string& text);
+void statusText(const std::string& text, bool problem);
 // Equal-width choices of which one is active; returns true when `current` changed
 bool segmentedTabs(const char* const labels[], int count, int* current, float height,
                    float endMargin);

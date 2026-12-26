@@ -192,6 +192,7 @@ static void handleCmd(android_app* app, int32_t cmd)
             g_cadApp->saveUiLayout();  // also on an explicit exit: layout is a preference
         if (g_cadApp && !g_clearingSession)
         {
+            g_cadApp->cancelJob();
             autosaveIfRunning(app);
             g_session = g_cadApp->exportSession();
         }

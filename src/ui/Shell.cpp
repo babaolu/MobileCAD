@@ -106,6 +106,12 @@ void CADApp::showToast(const std::string& text, bool error)
 
 void CADApp::renderImGui()
 {
+    finishJob();
+    if (m_backPressed && m_job)
+    {
+        m_backPressed = false;
+        m_job->cancel();
+    }
     if (m_backPressed)
     {
         // BACK closes the top popup, steps back in the exit flow, closes Help, ends the mode,
@@ -152,9 +158,10 @@ void CADApp::renderImGui()
     renderNumpadPopup();
     renderKeyboardPopup();
     renderExitFlow();
-    renderCsgBakeConfirm();
+    renderBakeConfirm();
     renderReplaceConfirm();
     renderLoadConfirm();
+    renderWorkingPopup();
 }
 
 void CADApp::renderTopBar(const ShellLayout& l)

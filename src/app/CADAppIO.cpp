@@ -227,7 +227,15 @@ void CADApp::replaceScene(std::vector<SceneObject> objects)
         {
             if (normalizeLegacyBim(m_objects[i]))
                 LOGI("load: %s reset to an editable BIM part", m_objects[i].name.c_str());
-            rebuildObjectGeometry(i);
+            SceneObject& obj = m_objects[i];
+            if (isSlowToBuild(obj) && !obj.cpuVertices.empty())
+                obj.builtParams = obj.params;  // the saved mesh is right
+            if (rebuildObjectGeometry(i) || obj.cpuVertices.empty())
+                continue;
+            // Its values can't be built (any more), but it was saved with a mesh
+            obj.builtParams = obj.params;
+            buildWireframe(obj);
+            uploadPart(obj);
         }
     }
     catch (...)
@@ -304,7 +312,7 @@ void CADApp::discardTemporaryCopy(const LoadRequest& request)
 
 bool CADApp::hasOpenPopup() const
 {
-    return ImGui::GetCurrentContext() && !GImGui->OpenPopupStack.empty();
+    return m_job || (ImGui::GetCurrentContext() && !GImGui->OpenPopupStack.empty());
 }
 
 void CADApp::openPickedFile(const std::string& path, const std::string& displayName,
@@ -469,8 +477,6 @@ bool CADApp::importMeshFile(const std::string& filepath)
         v.position[2] = (v.position[2] - centerZ) * scaleFactor;
     }
 
-    geometry::Primitives::assignSurfaceClusters(vertices, indices);
-
     pushUndoState();
 
     for (auto& obj : m_objects)
@@ -495,32 +501,13 @@ bool CADApp::importMeshFile(const std::string& filepath)
     newObj.metallic = 0.35f;
     newObj.roughness = 0.40f;
 
-    newObj.cpuVertices = std::move(vertices);
-    newObj.cpuIndices = std::move(indices);
-    newObj.ensureSurfaceMaterials();
-    newObj.updateAABB();
-
-    // Watertight manifold building for CSG & Caliper compatibility
-    newObj.localManifold = newObj.buildManifoldFromMesh();
-
-    auto device = m_vkContext->getDevice();
-    auto physDevice = m_vkContext->getPhysicalDevice();
-
-    newObj.solidMesh = std::make_unique<rendering::MeshBuffer>(
-        device, physDevice, newObj.cpuVertices, newObj.cpuIndices);
-    auto wireLines =
-        geometry::Primitives::createWireframeLines(newObj.cpuVertices, newObj.cpuIndices);
-    newObj.wireframeMesh = std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-    auto selectedWireLines = wireLines;
-    for (auto& v : selectedWireLines)
-    {
-        v.color[0] = 1.0f;
-        v.color[1] = 0.78f;
-        v.color[2] = 0.10f;
-    }
-    newObj.selectedWireframeMesh =
-        std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
+    const auto mesh = geometry::ops::drawMesh(vertices[0].position, sizeof(Vertex) / sizeof(float),
+                                              vertices.size(), indices);
+    newObj.cpuVertices =
+        geometry::Primitives::verticesOf(mesh, geometry::Primitives::kDefaultMeshColor);
+    newObj.cpuIndices = mesh.indices;
+    buildPart(newObj);
+    uploadPart(newObj);
 
     m_objects.push_back(std::move(newObj));
     m_selectedIndex = static_cast<int>(m_objects.size() - 1);

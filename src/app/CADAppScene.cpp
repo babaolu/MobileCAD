@@ -21,64 +21,11 @@
 #include "io/MeshImporter.h"
 #include "io/SceneSerializer.h"
 #include "scene/BimRules.h"
+#include "scene/PartBuilder.h"
 #include "utils/math/Mat4.h"
 
 namespace app
 {
-
-SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& currentColor)
-{
-    SurfaceMaterial mat;
-    mat.preset = preset;
-    mat.color = currentColor;
-    switch (preset)
-    {
-    case 0:  // Default (Multi-Face / Vertex Colors)
-        mat.color = SceneObject().materialColor;
-        mat.metallic = 0.15f;
-        mat.roughness = 0.50f;
-        break;
-    case 1:  // Brushed Aluminum
-        mat.color = {0.83f, 0.85f, 0.88f};
-        mat.metallic = 0.85f;
-        mat.roughness = 0.35f;
-        break;
-    case 2:  // Polished Brass / Gold
-        mat.color = {0.95f, 0.78f, 0.35f};
-        mat.metallic = 0.90f;
-        mat.roughness = 0.20f;
-        break;
-    case 3:  // Anodized Blue
-        mat.color = {0.15f, 0.45f, 0.90f};
-        mat.metallic = 0.70f;
-        mat.roughness = 0.30f;
-        break;
-    case 4:  // Stainless Steel
-        mat.color = {0.75f, 0.76f, 0.78f};
-        mat.metallic = 0.92f;
-        mat.roughness = 0.25f;
-        break;
-    case 5:  // Matte Red ABS
-        mat.color = {0.88f, 0.18f, 0.18f};
-        mat.metallic = 0.05f;
-        mat.roughness = 0.70f;
-        break;
-    case 6:  // Polished Copper
-        mat.color = {0.92f, 0.55f, 0.40f};
-        mat.metallic = 0.95f;
-        mat.roughness = 0.18f;
-        break;
-    case 7:  // Titanium Gunmetal
-        mat.color = {0.45f, 0.48f, 0.52f};
-        mat.metallic = 0.80f;
-        mat.roughness = 0.38f;
-        break;
-    case 8:  // Custom Color
-    default:
-        break;
-    }
-    return mat;
-}
 
 void CADApp::initSceneGeometry()
 {
@@ -188,22 +135,11 @@ void CADApp::reportBimAdjustment(const SceneObject& obj, const std::vector<std::
     LOGI("bim: %s (%s)", msg.c_str(), obj.name.c_str());
 }
 
-// True if v lies on a surface set to "Default (Multi-Face)", which keeps the geometry's own colour
-static bool hasDefaultSurface(const SceneObject& obj, const rendering::Vertex& v)
-{
-    const size_t sid = static_cast<size_t>(std::round(v.pbr[2]));
-    return sid < obj.surfaceMaterials.size() && obj.surfaceMaterials[sid].preset == 0;
-}
-
-void CADApp::rebuildObjectGeometry(size_t index)
+bool CADApp::rebuildObjectGeometry(size_t index)
 {
     if (index >= m_objects.size())
-        return;
+        return false;
     m_dirty = true;
-
-    auto device = m_vkContext->getDevice();
-    auto physDevice = m_vkContext->getPhysicalDevice();
-
     auto& obj = m_objects[index];
 
     // BIM parameters always go through the shared rules before building (UI edits, loads,
@@ -215,236 +151,50 @@ void CADApp::rebuildObjectGeometry(size_t index)
             reportBimAdjustment(obj, notes);
     }
 
-    geometry::Primitives::MeshData data;
-    if (obj.params.csgMode == 0)
+    if (isSlowToBuild(obj) && obj.builtParams)
     {
-        switch (obj.primitiveType)
-        {
-        case PrimitiveType::Box:
-            data = geometry::Primitives::createBox(obj.params.width, obj.params.height,
-                                                   obj.params.depth);
-            obj.localManifold = manifold::Manifold::Cube(
-                                    {obj.params.width, obj.params.height, obj.params.depth}, true)
-                                    .Translate({0.0, obj.params.height * 0.5, 0.0});
-            break;
-        case PrimitiveType::Cylinder:
-            data = geometry::Primitives::createCylinder(obj.params.radius, obj.params.height,
-                                                        static_cast<uint32_t>(obj.params.segments));
-            obj.localManifold =
-                manifold::Manifold::Cylinder(obj.params.height, obj.params.radius,
-                                             obj.params.radius, obj.params.segments, false)
-                    .Rotate(-90.0, 0.0, 0.0);
-            break;
-        case PrimitiveType::Sphere:
-            data = geometry::Primitives::createSphere(
-                obj.params.radius, static_cast<uint32_t>(obj.params.segments * 3 / 4),
-                static_cast<uint32_t>(obj.params.segments));
-            obj.localManifold = manifold::Manifold::Sphere(obj.params.radius, obj.params.segments)
-                                    .Translate({0.0, obj.params.radius, 0.0});
-            break;
-        case PrimitiveType::Extrude:
-            data = geometry::Primitives::createExtrudedPolygon(
-                obj.sketchPoints, obj.params.height, obj.params.bevelWidth,
-                obj.params.bevelSegments, &obj.localManifold);
-            if (obj.localManifold.IsEmpty() && obj.sketchPoints.size() >= 3)
+        // Until the worker is done the part stays as it was, values included
+        auto part = std::make_shared<SceneObject>(static_cast<const PartData&>(obj));
+        part->builtParams = obj.builtParams;
+        obj.params = *obj.builtParams;
+        const std::string name = obj.name;
+        startJob(
+            "Updating " + name,
+            [part](const geometry::ops::Context& ctx)
             {
-                manifold::SimplePolygon poly;
-                poly.reserve(obj.sketchPoints.size());
-                for (const auto& pt : obj.sketchPoints)
-                {
-                    poly.push_back({pt.x, -pt.z});
-                }
-                manifold::Polygons polys = {poly};
-                obj.localManifold =
-                    manifold::Manifold::Extrude(polys, obj.params.height).Rotate(-90.0, 0.0, 0.0);
-            }
-            break;
-        case PrimitiveType::Revolve:
-            if (obj.sketchPoints.size() < 3)
+                JobResult out;
+                const BuildOutcome built = buildPart(*part, ctx);
+                out.error = built.error;
+                out.cancelled = built.cancelled;
+                if (built.ok())
+                    out.parts.push_back(std::move(*part));
+                return out;
+            },
+            [this, index](JobResult& r)
             {
-                obj.sketchPoints = {{-0.4f, 0.0f, -0.6f},
-                                    {0.4f, 0.0f, -0.6f},
-                                    {0.4f, 0.0f, 0.6f},
-                                    {-0.4f, 0.0f, 0.6f}};
-            }
-            data = geometry::Primitives::createRevolvedPolygon(
-                obj.sketchPoints, obj.params.revolveAngle, obj.params.revolveSegments,
-                obj.params.revolveOffset, &obj.localManifold);
-            break;
-        case PrimitiveType::ArchWall:
-            data = geometry::Primitives::createArchWall(obj.params.wallLength,
-                                                        obj.params.wallThickness,
-                                                        obj.params.wallHeight, &obj.localManifold);
-            break;
-        case PrimitiveType::ArchDoor:
-            data = geometry::Primitives::createArchWallWithDoor(
-                obj.params.wallLength, obj.params.wallThickness, obj.params.wallHeight,
-                obj.params.doorWidth, obj.params.doorHeight, obj.params.doorSwingAngle,
-                obj.params.doorOffset, obj.params.openingFrameWidth, &obj.localManifold);
-            break;
-        case PrimitiveType::ArchWindow:
-            data = geometry::Primitives::createArchWallWithWindow(
-                obj.params.wallLength, obj.params.wallThickness, obj.params.wallHeight,
-                obj.params.windowWidth, obj.params.windowHeight, obj.params.windowSillHeight,
-                obj.params.windowOffset, obj.params.openingFrameWidth, &obj.localManifold);
-            break;
-        case PrimitiveType::ArchStair:
-            data = geometry::Primitives::createArchStaircase(
-                obj.params.stairSteps, obj.params.stairRise, obj.params.stairRun,
-                obj.params.stairWidth, &obj.localManifold);
-            break;
-        case PrimitiveType::ArchRoof:
-            data = geometry::Primitives::createArchRoof(
-                obj.params.roofWidth, obj.params.roofLength, obj.params.roofRidgeHeight,
-                obj.params.roofOverhang, &obj.localManifold);
-            break;
-        }
-    }
-    else if (obj.params.csgMode == 1)
-    {
-        data = geometry::Primitives::createCsgDifference(obj.params.width, obj.params.height,
-                                                         obj.params.depth, obj.params.holeRadius,
-                                                         obj.params.segments);
-        manifold::Manifold box =
-            manifold::Manifold::Cube({obj.params.width, obj.params.height, obj.params.depth}, true)
-                .Translate({0.0, obj.params.height * 0.5, 0.0});
-        manifold::Manifold hole =
-            manifold::Manifold::Cylinder(obj.params.height * 1.5, obj.params.holeRadius,
-                                         obj.params.holeRadius, obj.params.segments, true)
-                .Rotate(-90.0, 0.0, 0.0)
-                .Translate({0.0, obj.params.height * 0.5, 0.0});
-        obj.localManifold = box - hole;
-    }
-    else if (obj.params.csgMode == 2)
-    {
-        data = geometry::Primitives::createCsgUnion(obj.params.width, obj.params.height,
-                                                    obj.params.depth, obj.params.radius,
-                                                    obj.params.segments);
-        float baseH = obj.params.height * 0.4f;
-        float bossH = obj.params.height * 0.8f;
-        manifold::Manifold base =
-            manifold::Manifold::Cube({obj.params.width, baseH, obj.params.depth}, true)
-                .Translate({0.0, baseH * 0.5, 0.0});
-        manifold::Manifold boss =
-            manifold::Manifold::Cylinder(bossH, obj.params.radius, obj.params.radius,
-                                         obj.params.segments, false)
-                .Rotate(-90.0, 0.0, 0.0)
-                .Translate({0.0, baseH * 0.5, 0.0});
-        obj.localManifold = base + boss;
-    }
-    else if (obj.params.csgMode == 3)
-    {
-        data = geometry::Primitives::createCsgIntersection(obj.params.width, obj.params.height,
-                                                           obj.params.depth, obj.params.radius,
-                                                           obj.params.segments);
-        manifold::Manifold box =
-            manifold::Manifold::Cube({obj.params.width, obj.params.height, obj.params.depth}, true)
-                .Translate({0.0, obj.params.height * 0.5, 0.0});
-        manifold::Manifold sphere =
-            manifold::Manifold::Sphere(obj.params.radius, obj.params.segments)
-                .Translate({0.0, obj.params.height * 0.5, 0.0});
-        obj.localManifold = box ^ sphere;
-    }
-    else if (obj.params.csgMode == 4)
-    {
-        data = geometry::Primitives::createHollowCylinder(obj.params.radius, obj.params.holeRadius,
-                                                          obj.params.height, obj.params.segments);
-        manifold::Manifold outer =
-            manifold::Manifold::Cylinder(obj.params.height, obj.params.radius, obj.params.radius,
-                                         obj.params.segments, false)
-                .Rotate(-90.0, 0.0, 0.0);
-        manifold::Manifold inner =
-            manifold::Manifold::Cylinder(obj.params.height * 1.5, obj.params.holeRadius,
-                                         obj.params.holeRadius, obj.params.segments, true)
-                .Rotate(-90.0, 0.0, 0.0)
-                .Translate({0.0, obj.params.height * 0.5, 0.0});
-        obj.localManifold = outer - inner;
-    }
-    else if (obj.params.csgMode == -1)
-    {
-        if (obj.localManifold.NumVert() > 0)
-        {
-            data = geometry::Primitives::fromManifold(obj.localManifold);
-        }
-        else
-        {
-            data = {obj.cpuVertices, obj.cpuIndices};
-            // These still carry earlier paint: put the default colour under "Default" surfaces
-            for (auto& v : data.first)
-            {
-                if (hasDefaultSurface(obj, v))
-                    std::copy_n(geometry::Primitives::kDefaultMeshColor, 3, v.color);
-            }
-        }
+                if (index < m_objects.size())
+                    m_objects[index] = std::move(r.parts.front());
+            },
+            [this] { dropUnusedUndoState(); });
+        return true;
     }
 
-    if (obj.isNegative)
+    const BuildOutcome built = buildPart(obj);
+    if (!built.ok())
     {
-        for (auto& v : data.first)
+        LOGE("rebuild: %s: %s", obj.name.c_str(), built.error.c_str());
+        if (obj.builtParams)
         {
-            v.color[0] = 0.95f;
-            v.color[1] = 0.35f;
-            v.color[2] = 0.30f;
+            // Back to the last values that work, so that values and mesh always agree
+            obj.params = *obj.builtParams;
+            dropUnusedUndoState();
         }
+        if (ImGui::GetCurrentContext())
+            showToast(built.error, true);
+        return false;
     }
-    else
-    {
-        if (obj.materialPreset > 0)
-        {
-            SurfaceMaterial sm = getPresetMaterial(obj.materialPreset, obj.materialColor);
-            for (auto& v : data.first)
-            {
-                if (hasDefaultSurface(obj, v))
-                    continue;
-                v.color[0] = sm.color.x;
-                v.color[1] = sm.color.y;
-                v.color[2] = sm.color.z;
-                v.pbr[0] = sm.metallic;
-                v.pbr[1] = sm.roughness;
-            }
-        }
-
-        for (auto& v : data.first)
-        {
-            const size_t sid = static_cast<size_t>(std::round(v.pbr[2]));
-            if (sid >= obj.surfaceMaterials.size())
-                continue;
-            auto& sm = obj.surfaceMaterials[sid];
-            if (sm.preset == 0)
-            {
-                sm.color = {v.color[0], v.color[1], v.color[2]};  // what the panel shows
-            }
-            else
-            {
-                v.color[0] = sm.color.x;
-                v.color[1] = sm.color.y;
-                v.color[2] = sm.color.z;
-            }
-            v.pbr[0] = sm.metallic;
-            v.pbr[1] = sm.roughness;
-        }
-    }
-
-    obj.cpuVertices = data.first;
-    obj.cpuIndices = data.second;
-    obj.ensureSurfaceMaterials();
-    obj.updateAABB();
-
-    auto wireLines = geometry::Primitives::createWireframeLines(data.first, data.second);
-
-    obj.solidMesh =
-        std::make_unique<rendering::MeshBuffer>(device, physDevice, data.first, data.second);
-    obj.wireframeMesh = std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-    auto selectedWireLines = wireLines;
-    for (auto& v : selectedWireLines)
-    {
-        v.color[0] = 1.0f;
-        v.color[1] = 0.78f;
-        v.color[2] = 0.10f;
-    }
-    obj.selectedWireframeMesh =
-        std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
+    uploadPart(obj);
+    return true;
 }
 
 void CADApp::applySurfaceMaterial(SceneObject& obj, int targetSurfaceId, const SurfaceMaterial& mat)
@@ -520,7 +270,30 @@ void CADApp::rebuildGeometry()
 void CADApp::rebuildSketchMesh()
 {
     m_dirty = true;  // every sketch point add/undo/clear lands here
-    if (m_sketchPoints.empty())
+    // Outlines kept for a sweep or loft stay in view
+    std::vector<rendering::Vertex> lineVerts;
+    const auto addLine =
+        [&lineVerts](const utils::math::Vec3f& a, const utils::math::Vec3f& b, const float(&c)[3])
+    {
+        for (const auto& p : {a, b})
+            lineVerts.push_back({{p.x, 0.006f, p.z}, {0.0f, 0.0f, 0.0f}, {c[0], c[1], c[2]}});
+    };
+    const int kind = static_cast<int>(m_makeKind) - 1;
+    const bool sweep = m_makeKind == MakeKind::Sweep;
+    if (kind > 0)
+    {
+        static constexpr float kFirst[3] = {0.35f, 0.90f, 0.45f};
+        static constexpr float kSecond[3] = {1.0f, 0.60f, 0.30f};
+        const auto addKept =
+            [&](const std::vector<utils::math::Vec3f>& pts, bool closed, const float(&c)[3])
+        {
+            for (size_t i = 0; i + (closed ? 0 : 1) < pts.size(); ++i)
+                addLine(pts[i], pts[(i + 1) % pts.size()], c);
+        };
+        addKept(m_keptFirst[kind], !sweep || m_newShape.pathClosed, kFirst);
+        addKept(m_keptSecond[kind], true, kSecond);
+    }
+    if (m_sketchPoints.empty() && lineVerts.empty())
     {
         m_sketchLineMesh.reset();
         return;
@@ -529,12 +302,16 @@ void CADApp::rebuildSketchMesh()
     auto device = m_vkContext->getDevice();
     auto physDevice = m_vkContext->getPhysicalDevice();
 
-    std::vector<rendering::Vertex> lineVerts;
     size_t n = m_sketchPoints.size();
 
     // 1. Draw small cross marker at each sketch vertex
     const float crossColor[3] = {1.0f, 1.0f, 1.0f};
-    const float r = 0.04f;
+    // Small outlines get small markers
+    float reach = 0.0f;
+    for (const auto& pt : m_sketchPoints)
+        reach = std::max(
+            {reach, std::abs(pt.x - m_sketchPoints[0].x), std::abs(pt.z - m_sketchPoints[0].z)});
+    const float r = n > 1 ? std::clamp(reach * 0.03f, 0.0005f, 0.04f) : 0.04f;
     for (const auto& pt : m_sketchPoints)
     {
         lineVerts.push_back({{pt.x - r, 0.006f, pt.z},
@@ -575,7 +352,10 @@ void CADApp::rebuildSketchMesh()
     }
 
     // 3. Closing segment in Yellow/Green if >= 3 points
-    if (rn >= 3)
+    // An open sweep path has none
+    const bool openPath =
+        sweep && m_newShape.sweepPath == 0 && m_keptFirst[1].empty() && !m_newShape.pathClosed;
+    if (rn >= 3 && !openPath)
     {
         const float yellowGreen[3] = {1.0f, 0.90f, 0.20f};
         lineVerts.push_back({{renderPts[rn - 1].x, 0.006f, renderPts[rn - 1].z},
@@ -601,92 +381,7 @@ void CADApp::undoSketchPoint()
 void CADApp::clearSketch()
 {
     m_sketchPoints.clear();
-    m_sketchLineMesh.reset();
-}
-
-void CADApp::extrudeSketchToPart()
-{
-    if (m_sketchPoints.size() < 3 || !m_vkContext)
-        return;
-
-    pushUndoState();
-    for (auto& o : m_objects)
-        o.isSelected = false;
-
-    SceneObject newObj;
-    newObj.name = "Extrude_" + std::to_string(m_objects.size() + 1);
-    newObj.primitiveType = PrimitiveType::Extrude;
-    newObj.params.height = m_extrudeHeight;
-    newObj.params.bevelWidth = m_bevelWidth;
-    newObj.params.bevelSegments = m_bevelSegments;
-
-    if (m_sketchTool == SketchTool::SmoothCurve && m_sketchPoints.size() >= 3)
-    {
-        newObj.sketchPoints = geometry::Primitives::evaluateClosedCatmullRom(m_sketchPoints, 8);
-    }
-    else
-    {
-        newObj.sketchPoints = m_sketchPoints;
-    }
-
-    newObj.position = {0.0f, 0.0f, 0.0f};
-    newObj.rotationDeg = {0.0f, 0.0f, 0.0f};
-    newObj.isSelected = true;
-    newObj.isNegative = false;
-
-    m_objects.push_back(std::move(newObj));
-    m_selectedIndex = static_cast<int>(m_objects.size() - 1);
-    rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
-
-    m_sketchPoints.clear();
-    m_sketchLineMesh.reset();
-    setMode(ToolMode::Select);
-
-    LOGI("Extruded sketch profile to 3D Part: %s (height=%.2f, bevelWidth=%.2f, bevelSteps=%d)",
-         m_objects[m_selectedIndex].name.c_str(), m_extrudeHeight, m_bevelWidth, m_bevelSegments);
-}
-
-void CADApp::revolveSketchToPart()
-{
-    if (m_sketchPoints.size() < 3 || !m_vkContext)
-        return;
-
-    pushUndoState();
-    for (auto& o : m_objects)
-        o.isSelected = false;
-
-    SceneObject newObj;
-    newObj.name = "Revolve_" + std::to_string(m_objects.size() + 1);
-    newObj.primitiveType = PrimitiveType::Revolve;
-    newObj.params.revolveAngle = m_revolveAngle;
-    newObj.params.revolveSegments = m_revolveSegments;
-    newObj.params.revolveOffset = m_revolveOffset;
-
-    if (m_sketchTool == SketchTool::SmoothCurve && m_sketchPoints.size() >= 3)
-    {
-        newObj.sketchPoints = geometry::Primitives::evaluateClosedCatmullRom(m_sketchPoints, 8);
-    }
-    else
-    {
-        newObj.sketchPoints = m_sketchPoints;
-    }
-
-    newObj.position = {0.0f, 0.0f, 0.0f};
-    newObj.rotationDeg = {0.0f, 0.0f, 0.0f};
-    newObj.isSelected = true;
-    newObj.isNegative = false;
-
-    m_objects.push_back(std::move(newObj));
-    m_selectedIndex = static_cast<int>(m_objects.size() - 1);
-    rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
-
-    m_sketchPoints.clear();
-    m_sketchLineMesh.reset();
-    setMode(ToolMode::Select);
-
-    LOGI("Revolved sketch profile to 3D Part: %s (angle=%.1f deg, segs=%d, offset=%.2f)",
-         m_objects[m_selectedIndex].name.c_str(), m_revolveAngle, m_revolveSegments,
-         m_revolveOffset);
+    rebuildSketchMesh();
 }
 
 void CADApp::setPrimitive(PrimitiveType type)
@@ -698,412 +393,6 @@ void CADApp::setPrimitive(PrimitiveType type)
         m_objects[m_selectedIndex].primitiveType = type;
         rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));
     }
-}
-
-// +ve parts a CSG operation consumes: the selected ones (or the active part); Subtract falls
-// back to the first +ve part when nothing is selected
-std::vector<size_t> CADApp::csgPositiveParts(CsgOp op) const
-{
-    std::vector<size_t> parts;
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (!m_objects[i].isNegative &&
-            (m_objects[i].isSelected || static_cast<int>(i) == m_selectedIndex))
-        {
-            parts.push_back(i);
-        }
-    }
-    if (parts.empty() && op == CsgOp::Subtract)
-    {
-        for (size_t i = 0; i < m_objects.size(); ++i)
-        {
-            if (!m_objects[i].isNegative)
-            {
-                parts.push_back(i);
-                break;
-            }
-        }
-    }
-    return parts;
-}
-
-void CADApp::requestCsgOp(CsgOp op)
-{
-    // Only ask when the operation will actually run and bake an editable BIM part
-    const std::vector<size_t> parts = csgPositiveParts(op);
-    bool willRun = op == CsgOp::Union ? parts.size() >= 2 : !parts.empty();
-    if (op == CsgOp::Subtract)
-    {
-        willRun = willRun && std::any_of(m_objects.begin(), m_objects.end(),
-                                         [](const SceneObject& o) { return o.isNegative; });
-    }
-
-    std::string names;
-    for (size_t i : parts)
-    {
-        if (!isEditableBim(m_objects[i]))
-            continue;
-        if (!names.empty())
-            names += ", ";
-        names += m_objects[i].name;
-    }
-
-    if (!willRun || names.empty())
-    {
-        if (op == CsgOp::Subtract)
-            applyCsgSubtract();
-        else
-            applyUnionOrGroup();
-        return;
-    }
-    m_pendingCsgOp = op;
-    m_pendingCsgNames = names;
-    m_csgConfirmNeedOpen = true;
-    LOGI("csg: confirm bake of %s", names.c_str());
-}
-
-void CADApp::applyCsgSubtract()
-{
-    if (m_objects.empty())
-    {
-        m_csgStatus = "Subtract: Scene is empty";
-        return;
-    }
-
-    // 1. Identify selected +ve solids
-    std::vector<size_t> posIndices = csgPositiveParts(CsgOp::Subtract);
-
-    // 2. Identify cutter -ve objects
-    std::vector<size_t> negIndices;
-    for (size_t i = 0; i < m_objects.size(); ++i)
-    {
-        if (m_objects[i].isNegative && m_objects[i].isSelected)
-        {
-            negIndices.push_back(i);
-        }
-    }
-    // If no -ve cutter was explicitly checked, treat ALL -ve objects in the scene as cutters
-    if (negIndices.empty())
-    {
-        for (size_t i = 0; i < m_objects.size(); ++i)
-        {
-            if (m_objects[i].isNegative)
-            {
-                negIndices.push_back(i);
-            }
-        }
-    }
-
-    if (posIndices.empty())
-    {
-        m_csgStatus = "Subtract: no Solid part selected";
-        return;
-    }
-    if (negIndices.empty())
-    {
-        m_csgStatus = "Subtract: no Cut part in the scene";
-        return;
-    }
-
-    pushUndoState();
-
-    // 3. Union all participating cutters in world space
-    manifold::Manifold combinedCutters;
-    for (size_t idx : negIndices)
-    {
-        manifold::Manifold cutterM = m_objects[idx].getWorldManifold();
-        if (combinedCutters.IsEmpty())
-        {
-            combinedCutters = cutterM;
-        }
-        else
-        {
-            combinedCutters += cutterM;
-        }
-    }
-
-    if (combinedCutters.IsEmpty() || combinedCutters.NumVert() == 0)
-    {
-        m_csgStatus = "Subtract: Cutters produced empty manifold";
-        return;
-    }
-
-    auto device = m_vkContext->getDevice();
-    auto physDevice = m_vkContext->getPhysicalDevice();
-
-    // 4. Subtract combinedCutters from each participating +ve solid
-    size_t cutCount = 0;
-    for (size_t idx : posIndices)
-    {
-        auto& posObj = m_objects[idx];
-        manifold::Manifold worldM = posObj.getWorldManifold();
-        manifold::Manifold cutResult = worldM - combinedCutters;
-
-        if (cutResult.Status() == manifold::Manifold::Error::NoError && !cutResult.IsEmpty())
-        {
-            posObj.localManifold = cutResult;
-            posObj.params.csgMode = -1;  // Baked CSG solid
-            posObj.position = {0.0f, 0.0f, 0.0f};
-            posObj.rotationDeg = {0.0f, 0.0f, 0.0f};
-            posObj.scale = {1.0f, 1.0f, 1.0f};
-
-            auto meshData = geometry::Primitives::fromManifold(cutResult);
-            posObj.cpuVertices = std::move(meshData.first);
-            posObj.cpuIndices = std::move(meshData.second);
-            posObj.ensureSurfaceMaterials();
-            posObj.updateAABB();
-
-            auto wireLines =
-                geometry::Primitives::createWireframeLines(posObj.cpuVertices, posObj.cpuIndices);
-            posObj.solidMesh = std::make_unique<rendering::MeshBuffer>(
-                device, physDevice, posObj.cpuVertices, posObj.cpuIndices);
-            posObj.wireframeMesh =
-                std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-            auto selectedWireLines = wireLines;
-            for (auto& v : selectedWireLines)
-            {
-                v.color[0] = 1.0f;
-                v.color[1] = 0.78f;
-                v.color[2] = 0.10f;
-            }
-            posObj.selectedWireframeMesh =
-                std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
-
-            cutCount++;
-        }
-    }
-
-    // 5. Remove consumed cutter objects (descending order to preserve indices)
-    std::sort(negIndices.rbegin(), negIndices.rend());
-    for (size_t idx : negIndices)
-    {
-        if (idx < m_objects.size())
-        {
-            m_objects.erase(m_objects.begin() + idx);
-        }
-    }
-
-    if (m_objects.empty())
-    {
-        m_selectedIndex = -1;
-    }
-    else if (m_selectedIndex >= static_cast<int>(m_objects.size()))
-    {
-        m_selectedIndex = static_cast<int>(m_objects.size() - 1);
-    }
-
-    char buf[128];
-    snprintf(buf, sizeof(buf), "Subtracted %zu cutter(s) from %zu solid(s)", negIndices.size(),
-             cutCount);
-    m_csgStatus = buf;
-    LOGI("%s", m_csgStatus.c_str());
-}
-
-void CADApp::applyUnionOrGroup()
-{
-    // Collect selected +ve objects
-    std::vector<size_t> posIndices = csgPositiveParts(CsgOp::Union);
-
-    if (posIndices.size() < 2)
-    {
-        m_csgStatus = "Union needs at least 2 selected Solid parts";
-        return;
-    }
-
-    pushUndoState();
-
-    // Check if any pair of selected objects touch or intersect
-    bool anyTouching = false;
-    for (size_t a = 0; a < posIndices.size() && !anyTouching; ++a)
-    {
-        for (size_t b = a + 1; b < posIndices.size(); ++b)
-        {
-            const auto& objA = m_objects[posIndices[a]];
-            const auto& objB = m_objects[posIndices[b]];
-
-            auto modelA = objA.getModelMatrix();
-            auto modelB = objB.getModelMatrix();
-
-            auto getMinMax = [](const SceneObject& obj, const utils::math::Mat4f& model,
-                                utils::math::Vec3f& outMin, utils::math::Vec3f& outMax)
-            {
-                outMin = {1e30f, 1e30f, 1e30f};
-                outMax = {-1e30f, -1e30f, -1e30f};
-                const float corners[8][3] = {{obj.aabbMin.x, obj.aabbMin.y, obj.aabbMin.z},
-                                             {obj.aabbMax.x, obj.aabbMin.y, obj.aabbMin.z},
-                                             {obj.aabbMin.x, obj.aabbMax.y, obj.aabbMin.z},
-                                             {obj.aabbMax.x, obj.aabbMax.y, obj.aabbMin.z},
-                                             {obj.aabbMin.x, obj.aabbMin.y, obj.aabbMax.z},
-                                             {obj.aabbMax.x, obj.aabbMin.y, obj.aabbMax.z},
-                                             {obj.aabbMin.x, obj.aabbMax.y, obj.aabbMax.z},
-                                             {obj.aabbMax.x, obj.aabbMax.y, obj.aabbMax.z}};
-                for (int c = 0; c < 8; ++c)
-                {
-                    auto w =
-                        model * utils::math::Vec3f(corners[c][0], corners[c][1], corners[c][2]);
-                    outMin.x = std::min(outMin.x, w.x);
-                    outMin.y = std::min(outMin.y, w.y);
-                    outMin.z = std::min(outMin.z, w.z);
-                    outMax.x = std::max(outMax.x, w.x);
-                    outMax.y = std::max(outMax.y, w.y);
-                    outMax.z = std::max(outMax.z, w.z);
-                }
-            };
-
-            utils::math::Vec3f minA, maxA, minB, maxB;
-            getMinMax(objA, modelA, minA, maxA);
-            getMinMax(objB, modelB, minB, maxB);
-
-            constexpr float eps = 0.02f;
-            bool aabbOverlap = (minA.x - eps <= maxB.x && maxA.x + eps >= minB.x) &&
-                               (minA.y - eps <= maxB.y && maxA.y + eps >= minB.y) &&
-                               (minA.z - eps <= maxB.z && maxA.z + eps >= minB.z);
-
-            if (aabbOverlap)
-            {
-                manifold::Manifold mA = objA.getWorldManifold();
-                manifold::Manifold mB = objB.getWorldManifold();
-                manifold::Manifold isect = mA ^ mB;
-                if (!isect.IsEmpty() && isect.NumVert() > 0)
-                {
-                    anyTouching = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    auto device = m_vkContext->getDevice();
-    auto physDevice = m_vkContext->getPhysicalDevice();
-
-    SceneObject newObj;
-    newObj.position = {0.0f, 0.0f, 0.0f};
-    newObj.rotationDeg = {0.0f, 0.0f, 0.0f};
-    newObj.scale = {1.0f, 1.0f, 1.0f};
-    newObj.isSelected = true;
-    newObj.isNegative = false;
-    newObj.params.csgMode = -1;
-
-    size_t count = posIndices.size();
-
-    if (anyTouching)
-    {
-        // 1. Boolean Union
-        newObj.name = "Union_Part_" + std::to_string(m_objects.size() + 1);
-        manifold::Manifold combined;
-        for (size_t idx : posIndices)
-        {
-            manifold::Manifold wm = m_objects[idx].getWorldManifold();
-            if (combined.IsEmpty())
-                combined = wm;
-            else
-                combined += wm;
-        }
-        newObj.localManifold = combined;
-
-        auto meshData = geometry::Primitives::fromManifold(combined);
-        newObj.cpuVertices = std::move(meshData.first);
-        newObj.cpuIndices = std::move(meshData.second);
-        newObj.ensureSurfaceMaterials();
-        newObj.updateAABB();
-
-        auto wireLines =
-            geometry::Primitives::createWireframeLines(newObj.cpuVertices, newObj.cpuIndices);
-        newObj.solidMesh = std::make_unique<rendering::MeshBuffer>(
-            device, physDevice, newObj.cpuVertices, newObj.cpuIndices);
-        newObj.wireframeMesh =
-            std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-        auto selectedWireLines = wireLines;
-        for (auto& v : selectedWireLines)
-        {
-            v.color[0] = 1.0f;
-            v.color[1] = 0.78f;
-            v.color[2] = 0.10f;
-        }
-        newObj.selectedWireframeMesh =
-            std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
-
-        char buf[128];
-        snprintf(buf, sizeof(buf), "Boolean Union: fused %zu touching parts", count);
-        m_csgStatus = buf;
-    }
-    else
-    {
-        // 2. Disjoint Grouping
-        newObj.name = "Group_Part_" + std::to_string(m_objects.size() + 1);
-        manifold::Manifold combined;
-        for (size_t idx : posIndices)
-        {
-            manifold::Manifold wm = m_objects[idx].getWorldManifold();
-            if (combined.IsEmpty())
-                combined = wm;
-            else
-                combined += wm;
-        }
-        newObj.localManifold = combined;
-
-        for (size_t idx : posIndices)
-        {
-            const auto& src = m_objects[idx];
-            auto model = src.getModelMatrix();
-            auto normalMat = model.inverted().transposed();
-            uint32_t baseIdx = static_cast<uint32_t>(newObj.cpuVertices.size());
-
-            for (const auto& v : src.cpuVertices)
-            {
-                auto wPos = model * utils::math::Vec3f(v.position[0], v.position[1], v.position[2]);
-                auto wNorm = normalMat
-                                 .transformDirection(
-                                     utils::math::Vec3f(v.normal[0], v.normal[1], v.normal[2]))
-                                 .normalized();
-                newObj.cpuVertices.push_back({{wPos.x, wPos.y, wPos.z},
-                                              {wNorm.x, wNorm.y, wNorm.z},
-                                              {v.color[0], v.color[1], v.color[2]}});
-            }
-            for (uint32_t iv : src.cpuIndices)
-            {
-                newObj.cpuIndices.push_back(baseIdx + iv);
-            }
-        }
-        newObj.updateAABB();
-
-        newObj.solidMesh = std::make_unique<rendering::MeshBuffer>(
-            device, physDevice, newObj.cpuVertices, newObj.cpuIndices);
-        auto wireLines =
-            geometry::Primitives::createWireframeLines(newObj.cpuVertices, newObj.cpuIndices);
-        newObj.wireframeMesh =
-            std::make_unique<rendering::MeshBuffer>(device, physDevice, wireLines);
-
-        auto selectedWireLines = wireLines;
-        for (auto& v : selectedWireLines)
-        {
-            v.color[0] = 1.0f;
-            v.color[1] = 0.78f;
-            v.color[2] = 0.10f;
-        }
-        newObj.selectedWireframeMesh =
-            std::make_unique<rendering::MeshBuffer>(device, physDevice, selectedWireLines);
-
-        char buf[128];
-        snprintf(buf, sizeof(buf), "Parts do not touch — grouped %zu parts together", count);
-        m_csgStatus = buf;
-    }
-
-    // Remove the grouped objects (in reverse order)
-    std::sort(posIndices.rbegin(), posIndices.rend());
-    for (size_t idx : posIndices)
-    {
-        if (idx < m_objects.size())
-        {
-            m_objects.erase(m_objects.begin() + idx);
-        }
-    }
-
-    m_objects.push_back(std::move(newObj));
-    m_selectedIndex = static_cast<int>(m_objects.size() - 1);
-    LOGI("%s", m_csgStatus.c_str());
 }
 
 void CADApp::addWallChainPoint(const utils::math::Vec3f& pt)

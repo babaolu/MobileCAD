@@ -36,7 +36,7 @@ void CADApp::renderEditTab()
         break;
     case EditPage::Position:
         drawVec3Control("Position", objectTarget(idx, &SceneObject::position), 0.05f, -50.0f, 50.0f,
-                        0.0f);
+                        0.0f, nullptr, true);
         drawVec3Control("Rotation (deg)", objectTarget(idx, &SceneObject::rotationDeg), 1.0f,
                         -180.0f, 180.0f, 0.0f);
         drawVec3Control("Scale", objectTarget(idx, &SceneObject::scale), 0.05f, 0.05f, 10.0f, 1.0f);
@@ -44,7 +44,17 @@ void CADApp::renderEditTab()
     case EditPage::Material:
         renderMaterialPage(idx);
         break;
+    case EditPage::Tools:
+        break;
     }
+}
+
+static bool isSketched(const SceneObject& obj)
+{
+    return obj.params.csgMode == 0 &&
+           (obj.primitiveType == PrimitiveType::Extrude ||
+            obj.primitiveType == PrimitiveType::Revolve ||
+            obj.primitiveType == PrimitiveType::Sweep || obj.primitiveType == PrimitiveType::Loft);
 }
 
 void CADApp::renderSizePage(size_t selIdx)
@@ -63,6 +73,11 @@ void CADApp::renderSizePage(size_t selIdx)
     }
     else
     {
+        if (isSketched(obj))
+        {
+            renderSketchedPartSizes(selIdx);
+            return;
+        }
         const char* csgItems[] = {"Plain shape", "Subtract (drill a hole)", "Union (boss hub)",
                                   "Intersect (box and sphere)", "Hollow pipe"};
         int csgMode = obj.params.csgMode;
@@ -75,31 +90,6 @@ void CADApp::renderSizePage(size_t selIdx)
 
         if (obj.params.csgMode == 0)
         {
-            if (obj.primitiveType == PrimitiveType::Extrude)
-            {
-                ImGui::Text("Extruded from %zu sketch points", obj.sketchPoints.size());
-                drawNumericControl("Extrude height", paramTarget(selIdx, &PrimitiveParams::height),
-                                   0.05f, 0.2f, 4.0f, "%.2f", onGeomChanged);
-                drawNumericControl("Bevel width", paramTarget(selIdx, &PrimitiveParams::bevelWidth),
-                                   0.02f, 0.0f, 0.50f, "%.2f", onGeomChanged);
-                drawIntControl("Bevel steps (1 = flat, 2-5 = round)",
-                               paramTarget(selIdx, &PrimitiveParams::bevelSegments), 1, 1, 5,
-                               onGeomChanged);
-            }
-            else if (obj.primitiveType == PrimitiveType::Revolve)
-            {
-                ImGui::Text("Revolved from %zu sketch points", obj.sketchPoints.size());
-                drawNumericControl("Revolve angle",
-                                   paramTarget(selIdx, &PrimitiveParams::revolveAngle), 5.0f, 15.0f,
-                                   360.0f, "%.1f deg", onGeomChanged);
-                drawNumericControl("Distance from axis",
-                                   paramTarget(selIdx, &PrimitiveParams::revolveOffset), 0.05f,
-                                   0.05f, 5.0f, "%.2f", onGeomChanged);
-                drawIntControl("Revolve steps",
-                               paramTarget(selIdx, &PrimitiveParams::revolveSegments), 2, 8, 72,
-                               onGeomChanged);
-            }
-            else
             {
                 ImGui::TextUnformatted("Shape");
                 if (ImGui::RadioButton("Box", obj.primitiveType == PrimitiveType::Box))
@@ -128,29 +118,35 @@ void CADApp::renderSizePage(size_t selIdx)
         // Parametric Steppers with direct numpad
         if (obj.primitiveType == PrimitiveType::Box || obj.params.csgMode > 0)
         {
-            drawNumericControl("Width", paramTarget(selIdx, &PrimitiveParams::width), 0.05f, 0.2f,
-                               4.0f, "%.2f", onGeomChanged);
-            drawNumericControl("Height", paramTarget(selIdx, &PrimitiveParams::height), 0.05f, 0.2f,
-                               4.0f, "%.2f", onGeomChanged);
-            drawNumericControl("Depth", paramTarget(selIdx, &PrimitiveParams::depth), 0.05f, 0.2f,
-                               4.0f, "%.2f", onGeomChanged);
+            drawNumericControl("Width", paramTarget(selIdx, &PrimitiveParams::width), kSizeStep,
+                               kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
+            drawNumericControl("Height", paramTarget(selIdx, &PrimitiveParams::height), kSizeStep,
+                               kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
+            drawNumericControl("Depth", paramTarget(selIdx, &PrimitiveParams::depth), kSizeStep,
+                               kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
         }
         if (obj.primitiveType == PrimitiveType::Cylinder ||
             obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
         {
-            drawNumericControl("Radius", paramTarget(selIdx, &PrimitiveParams::radius), 0.05f, 0.1f,
-                               2.0f, "%.2f", onGeomChanged);
+            if (obj.primitiveType == PrimitiveType::Cylinder && obj.params.csgMode == 0)
+                drawNumericControl("Height", paramTarget(selIdx, &PrimitiveParams::height),
+                                   kSizeStep, kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
+            drawNumericControl("Radius", paramTarget(selIdx, &PrimitiveParams::radius), kSizeStep,
+                               kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
         }
         if (obj.params.csgMode == 1 || obj.params.csgMode == 4)
         {
             drawNumericControl("Hole radius", paramTarget(selIdx, &PrimitiveParams::holeRadius),
-                               0.02f, 0.05f, 1.8f, "%.2f", onGeomChanged);
+                               0.02f, kMinSize, kMaxSize, kSizeFormat, onGeomChanged);
         }
         if (obj.primitiveType == PrimitiveType::Cylinder ||
             obj.primitiveType == PrimitiveType::Sphere || obj.params.csgMode > 0)
         {
-            drawIntControl("Segments", paramTarget(selIdx, &PrimitiveParams::segments), 2, 8, 64,
-                           onGeomChanged);
+            // A cylinder with few segments is a prism: 6 make a hexagon
+            const bool prism =
+                obj.primitiveType == PrimitiveType::Cylinder || obj.params.csgMode > 0;
+            drawIntControl("Segments", paramTarget(selIdx, &PrimitiveParams::segments), 1,
+                           prism ? 3 : 8, 128, onGeomChanged);
         }
     }
 
@@ -160,64 +156,68 @@ void CADApp::renderSizePage(size_t selIdx)
     }
 }
 
+static std::string faceLabel(const SceneObject& obj, int face)
+{
+    static constexpr const char* kBox[] = {"top", "bottom", "front", "back", "right", "left"};
+    static constexpr const char* kCylinder[] = {"top", "bottom", "side"};
+    static constexpr const char* kExtrude[] = {"top", "bottom", "sides", "bevel"};
+    static constexpr const char* kSweep[] = {"end", "start", "sides"};
+    const char* name = nullptr;
+    const size_t f = static_cast<size_t>(face);
+    const auto pick = [&](const auto& names) { name = f < std::size(names) ? names[f] : nullptr; };
+    if (face >= 0 && obj.params.csgMode == 0)
+    {
+        if (obj.primitiveType == PrimitiveType::Box)
+            pick(kBox);
+        else if (obj.primitiveType == PrimitiveType::Cylinder ||
+                 obj.primitiveType == PrimitiveType::Loft)
+            pick(kCylinder);
+        else if (obj.primitiveType == PrimitiveType::Extrude)
+            pick(kExtrude);
+        else if (obj.primitiveType == PrimitiveType::Sweep)
+            pick(kSweep);
+    }
+    if (face < 0)
+        return "Whole part";
+    return "Face " + std::to_string(face) + (name ? std::string(" (") + name + ")" : "");
+}
+
+// Combined parts can have thousands of faces, so only the rows in view are made
+void CADApp::renderFaceTarget(SceneObject& obj)
+{
+    const int faces = obj.getSurfaceCount();
+    if (obj.selectedSurfaceId >= faces)
+        obj.selectedSurfaceId = -1;
+    ImGui::TextUnformatted("Target");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, dp(360.0f)));
+    if (!ImGui::BeginCombo("##target", faceLabel(obj, obj.selectedSurfaceId).c_str()))
+        return;
+    const int chosen = obj.selectedSurfaceId + 1;
+    ImGuiListClipper clipper;
+    clipper.Begin(faces + 1);
+    if (ImGui::IsWindowAppearing())
+        clipper.IncludeItemByIndex(chosen);
+    while (clipper.Step())
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
+        {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(faceLabel(obj, i - 1).c_str(), i == chosen))
+                obj.selectedSurfaceId = i - 1;
+            if (i == chosen && ImGui::IsWindowAppearing())
+                ImGui::SetScrollHereY();
+            ImGui::PopID();
+        }
+    applyTouchDragScroll();
+    ImGui::EndCombo();
+}
+
 void CADApp::renderMaterialPage(size_t selIdx)
 {
     auto& obj = m_objects[selIdx];
     obj.ensureSurfaceMaterials();
-    int numSurfaces = obj.getSurfaceCount();
 
-    // Surface Target Selector
-    std::vector<std::string> targetNames;
-    targetNames.reserve(numSurfaces + 1);
-    targetNames.push_back("Whole part");
-    for (int si = 0; si < numSurfaces; ++si)
-    {
-        char buf[64];
-        if (obj.primitiveType == PrimitiveType::Box)
-        {
-            const char* boxFaceNames[] = {"top", "bottom", "front", "back", "right", "left"};
-            if (si < 6)
-                snprintf(buf, sizeof(buf), "Face %d (%s)", si, boxFaceNames[si]);
-            else
-                snprintf(buf, sizeof(buf), "Face %d", si);
-        }
-        else if (obj.primitiveType == PrimitiveType::Cylinder)
-        {
-            const char* cylFaceNames[] = {"top", "bottom", "side"};
-            if (si < 3)
-                snprintf(buf, sizeof(buf), "Face %d (%s)", si, cylFaceNames[si]);
-            else
-                snprintf(buf, sizeof(buf), "Face %d", si);
-        }
-        else if (obj.primitiveType == PrimitiveType::Extrude)
-        {
-            const char* extFaceNames[] = {"top", "bottom", "sides", "bevel"};
-            if (si < 4)
-                snprintf(buf, sizeof(buf), "Face %d (%s)", si, extFaceNames[si]);
-            else
-                snprintf(buf, sizeof(buf), "Face %d", si);
-        }
-        else
-        {
-            snprintf(buf, sizeof(buf), "Face %d", si);
-        }
-        targetNames.push_back(buf);
-    }
-
-    int currentTargetIdx = (obj.selectedSurfaceId < 0 || obj.selectedSurfaceId >= numSurfaces)
-                               ? 0
-                               : (obj.selectedSurfaceId + 1);
-
-    std::vector<const char*> targetItems;
-    targetItems.reserve(targetNames.size());
-    for (const auto& s : targetNames)
-        targetItems.push_back(s.c_str());
-
-    if (fittedCombo("Target", &currentTargetIdx, targetItems.data(),
-                    static_cast<int>(targetItems.size())))
-    {
-        obj.selectedSurfaceId = currentTargetIdx - 1;
-    }
+    renderFaceTarget(obj);
 
     modeButton(ToolMode::PickFace, "Choose a face by tapping it", "Stop choosing faces");
 

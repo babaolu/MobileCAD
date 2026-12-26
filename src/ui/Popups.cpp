@@ -11,6 +11,7 @@
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
+#include <utility>
 
 #include "app/CADApp.h"
 #include "app/CADAppInternal.h"
@@ -58,7 +59,7 @@ void CADApp::renderNumpadPopup()
             ImGui::CloseCurrentPopup();
         }
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + gridW);
-        ImGui::Text("Set %s  [Range: %.1f to %.1f]", m_numpad.title.c_str(), m_numpad.minVal,
+        ImGui::Text("Set %s  [Range: %g to %g]", m_numpad.title.c_str(), m_numpad.minVal,
                     m_numpad.maxVal);
         ImGui::PopTextWrapPos();
         ImGui::Separator();
@@ -159,7 +160,7 @@ void CADApp::renderNumpadPopup()
         if (ImGui::Button("Rst", btnSize))
         {
             char buf[32];
-            snprintf(buf, sizeof(buf), "%.2f", m_numpad.defaultVal);
+            snprintf(buf, sizeof(buf), "%g", m_numpad.defaultVal);
             m_numpad.inputBuffer = buf;
         }
 
@@ -774,15 +775,15 @@ void CADApp::renderLoadConfirm()
 }
 
 // Confirmation before a CSG operation turns editable BIM parts into baked solids
-void CADApp::renderCsgBakeConfirm()
+void CADApp::renderBakeConfirm()
 {
-    if (m_pendingCsgOp == CsgOp::None)
+    if (!m_bakeGo)
         return;
-    const char* title = "Bake BIM Parts?";
-    if (m_csgConfirmNeedOpen)
+    const char* title = "Lose the editable sizes?";
+    if (m_bakeConfirmNeedOpen)
     {
         ImGui::OpenPopup(title);
-        m_csgConfirmNeedOpen = false;
+        m_bakeConfirmNeedOpen = false;
     }
 
     const ImVec2 areaMin = uiAreaMin();
@@ -793,8 +794,8 @@ void CADApp::renderCsgBakeConfirm()
                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
     {
         // Closed without a choice (BACK): same as Cancel
-        LOGI("csg: bake cancelled");
-        m_pendingCsgOp = CsgOp::None;
+        LOGI("bake: cancelled");
+        m_bakeGo = nullptr;
         return;
     }
 
@@ -803,34 +804,22 @@ void CADApp::renderCsgBakeConfirm()
         std::min(dp(240.0f), (areaMax.x - areaMin.x) - ImGui::GetStyle().WindowPadding.x * 2.0f),
         touchTarget());
     ImGui::PushTextWrapPos(btn.x);
-    ImGui::Text(
-        "This turns %s into plain solids. Their BIM dimensions will no longer be "
-        "editable.",
-        m_pendingCsgNames.c_str());
+    ImGui::Text("This turns %s into plain solids. Their building sizes will no longer be editable.",
+                m_bakeNames.c_str());
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
 
-    CsgOp run = CsgOp::None;
-    bool done = false;
-    if (ui::accentButton("Continue", btn))
-    {
-        run = m_pendingCsgOp;
-        done = true;
-    }
-    if (ImGui::Button("Cancel", btn))
-        done = true;
+    const bool go = ui::accentButton("Continue", btn);
+    const bool done = ImGui::Button("Cancel", btn) || go;
     if (done)
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
-
     if (!done)
         return;
-    m_pendingCsgOp = CsgOp::None;
-    LOGI("csg: bake %s", run == CsgOp::None ? "cancelled" : "confirmed");
-    if (run == CsgOp::Subtract)
-        applyCsgSubtract();
-    else if (run == CsgOp::Union)
-        applyUnionOrGroup();
+    LOGI("bake: %s", go ? "confirmed" : "cancelled");
+    const auto run = std::exchange(m_bakeGo, nullptr);
+    if (go)
+        run();
 }
 
 }  // namespace app

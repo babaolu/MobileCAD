@@ -212,12 +212,16 @@ void CADApp::renderSketchPage()
 
     if (isStampTool(m_sketchTool))
     {
-        drawNumericControl("Shape width", &m_sketchDimX, 0.1f, 0.2f, 10.0f, "%.2f");
-        drawNumericControl("Shape depth", &m_sketchDimZ, 0.1f, 0.2f, 10.0f, "%.2f");
-        if (fillButton("Stamp at the origin"))
-            stampSketchShape();
+        drawNumericControl("Shape width", &m_sketchDimX, 0.1f, 0.05f, kMaxSize, kSizeFormat);
+        drawNumericControl("Shape depth", &m_sketchDimZ, 0.1f, 0.05f, kMaxSize, kSizeFormat);
     }
-    wrapCheckbox("Snap to the 0.25 grid", &m_snapToGrid);
+    static constexpr float kSnapSteps[] = {0.0f, 0.01f, 0.05f, 0.25f, 1.0f};
+    static constexpr const char* kSnapNames[] = {"Off", "1 cm", "5 cm", "25 cm", "1 m"};
+    int snap = 0;
+    while (snap + 1 < IM_ARRAYSIZE(kSnapSteps) && kSnapSteps[snap] < m_snapStep)
+        ++snap;
+    if (fittedCombo("Snap tapped points to", &snap, kSnapNames, IM_ARRAYSIZE(kSnapNames)))
+        m_snapStep = kSnapSteps[snap];
 
     ImGui::Text("Points: %zu", m_sketchPoints.size());
     ButtonRow points({"Undo point", "Clear sketch"});
@@ -228,70 +232,54 @@ void CADApp::renderSketchPage()
         clearSketch();
     ImGui::EndDisabled();
 
-    const bool canBuild = m_sketchPoints.size() >= 3;
-    if (!canBuild)
-        ImGui::TextDisabled("Extrude and Revolve need at least 3 points.");
-
-    groupTitle("Extrude");
-    if (m_showSketchSection == SketchSection::Extrude)
-        ImGui::SetScrollHereY(0.0f);
-    drawNumericControl("Extrude height", &m_extrudeHeight, 0.05f, 0.2f, 4.0f, "%.2f");
-    drawNumericControl("Bevel width", &m_bevelWidth, 0.02f, 0.0f, 0.50f, "%.2f");
-    drawIntControl("Bevel steps (1 = flat, 2-5 = round)", &m_bevelSegments, 1, 1, 5);
-    ImGui::BeginDisabled(!canBuild);
-    if (fillButton("Extrude to a part"))
+    groupTitle("Point by numbers");
+    drawNumericControl("Point X", &m_typedX, kSizeStep, -kMaxSize, kMaxSize, kSizeFormat);
+    drawNumericControl("Point Z", &m_typedZ, kSizeStep, -kMaxSize, kMaxSize, kSizeFormat);
+    if (isStampTool(m_sketchTool))
     {
-        extrudeSketchToPart();
-        editNewPart();
+        if (fillButton("Stamp the shape there"))
+            stampSketchShape(m_typedX, m_typedZ);
     }
-    ImGui::EndDisabled();
-
-    groupTitle("Revolve");
-    if (m_showSketchSection == SketchSection::Revolve)
-        ImGui::SetScrollHereY(0.0f);
-    m_showSketchSection = SketchSection::None;
-    drawNumericControl("Revolve angle", &m_revolveAngle, 5.0f, 15.0f, 360.0f, "%.1f deg");
-    drawNumericControl("Distance from axis", &m_revolveOffset, 0.05f, 0.05f, 5.0f, "%.2f");
-    drawIntControl("Revolve steps", &m_revolveSegments, 2, 8, 72);
-    ImGui::BeginDisabled(m_sketchPoints.size() < 3);
-    if (fillButton("Revolve to a part"))
+    else if (fillButton("Add this point"))
     {
-        revolveSketchToPart();
-        editNewPart();
+        m_sketchPoints.push_back({m_typedX, 0.005f, m_typedZ});
+        rebuildSketchMesh();
     }
-    ImGui::EndDisabled();
+
+    renderMakeSection();
 }
 
-void CADApp::stampSketchShape()
+void CADApp::stampSketchShape(float x, float z)
 {
     switch (m_sketchTool)
     {
     case SketchTool::Circle:
         m_sketchPoints =
-            geometry::Primitives::create2DCircle(0.0f, 0.0f, m_sketchDimX * 0.5f, m_sketchSegments);
+            geometry::Primitives::create2DCircle(x, z, m_sketchDimX * 0.5f, m_sketchSegments);
         break;
     case SketchTool::Ellipse:
         m_sketchPoints = geometry::Primitives::create2DEllipse(
-            0.0f, 0.0f, m_sketchDimX * 0.5f, m_sketchDimZ * 0.5f, m_sketchSegments);
+            x, z, m_sketchDimX * 0.5f, m_sketchDimZ * 0.5f, m_sketchSegments);
         break;
     case SketchTool::Square:
-        m_sketchPoints = geometry::Primitives::create2DSquare(0.0f, 0.0f, m_sketchDimX);
+        m_sketchPoints = geometry::Primitives::create2DSquare(x, z, m_sketchDimX);
         break;
     case SketchTool::Rectangle:
-        m_sketchPoints =
-            geometry::Primitives::create2DRectangle(0.0f, 0.0f, m_sketchDimX, m_sketchDimZ);
+        m_sketchPoints = geometry::Primitives::create2DRectangle(x, z, m_sketchDimX, m_sketchDimZ);
         break;
     case SketchTool::Triangle:
-        m_sketchPoints =
-            geometry::Primitives::create2DTriangle(0.0f, 0.0f, m_sketchDimX, m_sketchDimZ);
+        m_sketchPoints = geometry::Primitives::create2DTriangle(x, z, m_sketchDimX, m_sketchDimZ);
         break;
     case SketchTool::Wave:
-        m_sketchPoints = geometry::Primitives::create2DWave(0.0f, 0.0f, m_sketchDimX, m_sketchDimZ,
-                                                            m_sketchSegments);
+        m_sketchPoints =
+            geometry::Primitives::create2DWave(x, z, m_sketchDimX, m_sketchDimZ, m_sketchSegments);
         break;
     default:
-        break;
+        return;
     }
+    if (m_makeKind == MakeKind::Sweep && m_keptFirst[1].empty())
+        m_newShape.pathClosed = m_sketchTool != SketchTool::Wave;
+    LOGI("sketch: stamped at (%.3f, %.3f), %zu points", x, z, m_sketchPoints.size());
     rebuildSketchMesh();
 }
 

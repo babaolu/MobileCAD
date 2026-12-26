@@ -62,7 +62,7 @@ void CADApp::renderPartsTab()
             "Subtract removes the Cut parts from the Solid parts. Union joins "
             "the Solid parts.");
     else
-        statusText(m_csgStatus);
+        statusText(m_csgStatus, m_csgStatusIsError);
 }
 
 // One row per part: checkbox (selection), name (makes it the part to edit) and Solid/Cut
@@ -120,23 +120,12 @@ void CADApp::duplicateSelectedPart()
     {
         pushUndoState();
         const auto& src = m_objects[m_selectedIndex];
-        SceneObject dup;
+        SceneObject dup(static_cast<const PartData&>(src));
         dup.name = src.name + "_copy";
-        dup.primitiveType = src.primitiveType;
-        dup.params = src.params;
-        dup.sketchPoints = src.sketchPoints;
         dup.position = src.position + utils::math::Vec3f(0.8f, 0.0f, 0.8f);
-        dup.rotationDeg = src.rotationDeg;
-        dup.scale = src.scale;
         dup.isSelected = true;
-        dup.isNegative = src.isNegative;
         dup.localManifold = src.localManifold;
-        dup.materialPreset = src.materialPreset;
-        dup.materialColor = src.materialColor;
-        dup.metallic = src.metallic;
-        dup.roughness = src.roughness;
-        dup.surfaceMaterials = src.surfaceMaterials;
-        dup.selectedSurfaceId = src.selectedSurfaceId;
+        dup.builtParams = src.builtParams;
         m_objects.push_back(std::move(dup));
         m_selectedIndex = static_cast<int>(m_objects.size() - 1);
         rebuildObjectGeometry(static_cast<size_t>(m_selectedIndex));

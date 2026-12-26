@@ -196,7 +196,7 @@ bool CADApp::partsFullyVisible(const ShellLayout& l, size_t first) const
                     const Vec3f p = corners[a] + (corners[a | bit] - corners[a]) *
                                                      (static_cast<float>(s) / kSteps);
                     const float w = vp(3, 0) * p.x + vp(3, 1) * p.y + vp(3, 2) * p.z + vp(3, 3);
-                    if (w <= m_camera.m_zNear)
+                    if (w <= settledCamera().nearPlane())
                         return false;
                     const Vec3f ndc = vp * p;
                     const float x = (ndc.x + 1.0f) * 0.5f * screen.x;
