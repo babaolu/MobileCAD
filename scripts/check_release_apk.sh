@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that an APK is a correct release build: package, label, version, not debuggable, 16 KB alignment.
+# Check that an APK is a correct release build: package, label, icon, version, not debuggable, 16 KB alignment.
 #   scripts/check_release_apk.sh <apk>       (signed or not; the signature is checked by release.sh)
 set -euo pipefail
 
@@ -18,6 +18,7 @@ expect()
 expect "^package: name='com\.mobilecad' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME//./\\.}' " \
     "package or version"
 expect "^application-label:'MobileCAD'$" "label"
+expect "^application: .* icon='[^']+'" "or missing application icon"
 expect "^(minSdkVersion|sdkVersion):'${MIN_SDK}'" "minimum Android version"
 ! grep -q "application-debuggable" <<< "${badging}" || die "${apk} is debuggable"
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="144" height="144" role="img" aria-label="MobileCAD icon">
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#1D4ED8"/>
+  <path fill="#6C99FB" d="M54,24 L79.33,38.63 L54,53.25 L28.67,38.63 Z"/>
+  <path fill="#0F2C7A" d="M36.52,56.03 L44.38,51.50 L44.38,70.07 L36.52,74.60 Z"/>
+  <path fill="#0F2C7A" d="M71.48,56.03 L63.63,51.50 L63.63,70.07 L71.48,74.60 Z"/>
+  <path fill="#FFFFFF" d="M28.67,38.63 L54,53.25 L54,69.05 L36.52,55.74 L36.52,74.60 L28.67,70.07 Z"/>
+  <path fill="#BCD2FF" d="M79.33,38.63 L54,53.25 L54,69.05 L71.48,55.74 L71.48,74.60 L79.33,70.07 Z"/>
+</svg>

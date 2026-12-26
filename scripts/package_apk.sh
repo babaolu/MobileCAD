@@ -3,6 +3,7 @@
 #   scripts/package_apk.sh dev|release <build dir> <output.apk> [--strip]
 # dev:     com.mobilecad.dev, "MobileCAD Dev", debuggable
 # release: com.mobilecad,     "MobileCAD",     not debuggable
+# Each variant has its own icon colours; the shapes are in ndk-build/res.
 # Version and SDK levels come from scripts/version.env. --strip leaves debug symbols out of the APK.
 #
 # Needs in the environment: ANDROID_JAR, ANDROID_NDK_HOME, and optionally AAPT2, ZIPALIGN, D8,
@@ -18,7 +19,7 @@ die()
     exit 1
 }
 
-[ $# -ge 3 ] || { sed -n '2,10p' "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,11p' "$0"; exit 2; }
 variant="$1"
 [ -f "$2/libmobilecad.so" ] || die "no libmobilecad.so in $2"
 build_dir="$(cd "$2" && pwd)"
@@ -29,16 +30,19 @@ strip_symbols=0
 # shellcheck source-path=SCRIPTDIR source=version.env
 . "${SCRIPT_DIR}/version.env"
 
+declare -A icon
 case "${variant}" in
 dev)
     package=com.mobilecad.dev
     label="MobileCAD Dev"
     variant_flags=(--debug-mode)
+    icon=([background]="#2A2D34" [top]="#F2B84B" [left]="#FFFFFF" [right]="#C9CDD6" [inside]="#14161A")
     ;;
 release)
     package=com.mobilecad
     label="MobileCAD"
     variant_flags=()
+    icon=([background]="#1D4ED8" [top]="#6C99FB" [left]="#FFFFFF" [right]="#BCD2FF" [inside]="#0F2C7A")
     ;;
 *) die "unknown variant: ${variant} (dev or release)" ;;
 esac
@@ -92,17 +96,23 @@ commit="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
 [ -z "$(git -C "${ROOT_DIR}" status --porcelain 2>/dev/null)" ] || commit="${commit}-modified"
 printf 'version=%s\ncommit=%s\nvariant=%s\n' "${VERSION_NAME}" "${commit}" "${variant}" \
     > "${staging}/assets/build_info.txt"
-printf '<resources><string name="app_name">%s</string></resources>\n' "${label}" \
-    > "${staging}/res/values/strings.xml"
+{
+    printf '<resources>\n<string name="app_name">%s</string>\n' "${label}"
+    for part in "${!icon[@]}"; do
+        printf '<color name="icon_%s">%s</color>\n' "${part}" "${icon[${part}]}"
+    done
+    printf '</resources>\n'
+} > "${staging}/res/values/strings.xml"
 
 # 5. Package. Native libraries go in uncompressed, so that they can be page-aligned.
 base="${work}/base.apk"
 "${AAPT2}" compile -o "${work}" "${staging}/res/values/strings.xml"
+"${AAPT2}" compile --dir "${ROOT_DIR}/ndk-build/res" -o "${work}/res.zip"
 "${AAPT2}" link -I "${ANDROID_JAR}" --manifest "${ROOT_DIR}/ndk-build/AndroidManifest.xml" \
     --rename-manifest-package "${package}" "${variant_flags[@]}" \
     --version-code "${VERSION_CODE}" --version-name "${VERSION_NAME}" \
     --min-sdk-version "${MIN_SDK}" --target-sdk-version "${TARGET_SDK}" \
-    -A "${staging}/assets" -o "${base}" "${work}/values_strings.arsc.flat"
+    -A "${staging}/assets" -o "${base}" "${work}/values_strings.arsc.flat" "${work}/res.zip"
 (cd "${staging}" && zip -qur "${base}" classes.dex && zip -q -0 -ur "${base}" lib/arm64-v8a/)
 
 # 6. Align. Build-tools before 35 can't align to 16 KB pages: good enough for a dev build, not a release.
