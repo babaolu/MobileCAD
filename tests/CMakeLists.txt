@@ -42,3 +42,8 @@ add_executable(test_files test_files.cpp)
 target_link_libraries(test_files PRIVATE parts)
 target_compile_options(test_files PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME files COMMAND test_files)
+
+add_executable(test_objects test_objects.cpp)
+target_link_libraries(test_objects PRIVATE parts)
+target_compile_options(test_objects PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME objects COMMAND test_objects)

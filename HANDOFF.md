@@ -15,7 +15,9 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-26 (Africa/Lagos)._
 
-**Version 1.4.0 "General tools" is waiting for the owner's review** on the branch `general-tools`. Nothing is merged
+**Version 1.4.0 "General tools" is being tested** on the branch `general-tools`. All its code, documents and laptop tests
+are done; the phone tests (gear, fan, bolt, spring, mug, vase, city block, Cancel, Home, largest UI size) are still to
+do, because the phone's USB debugging has to be allowed first. Nothing is merged
 or released: the owner says "merge", and later "release 1.4.0". The latest published version is 1.3.1 (tag `v1.3.1`).
 
 - After "merge": merge into main with `--no-ff`, push, delete the branch, run the `Release` workflow with an empty
