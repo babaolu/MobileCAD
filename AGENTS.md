@@ -31,7 +31,7 @@ Both build scripts build only the **dev variant**, which installs beside the rel
 | dev | `com.mobilecad.dev` | MobileCAD Dev | yes | Debug, `build/` | `debug.keystore` |
 | release | `com.mobilecad` | MobileCAD | no | Release, `build-release/` | the owner's release key |
 
-`scripts/package_apk.sh` makes both from the one `ndk-build/AndroidManifest.xml` and sets the package, label and debuggable flag itself. The activity class is `com.mobilecad.MainActivity` in both, so launch the dev app with `com.mobilecad.dev/com.mobilecad.MainActivity`. **Never test on, clear or uninstall `com.mobilecad`: it is the owner's own app.**
+`scripts/package_apk.sh` makes both from the one `ndk-build/AndroidManifest.xml` and sets the package, label, icon colours and debuggable flag itself. The activity class is `com.mobilecad.MainActivity` in both, so launch the dev app with `com.mobilecad.dev/com.mobilecad.MainActivity`. **Never test on, clear or uninstall `com.mobilecad`: it is the owner's own app.**
 
 On the x86_64 laptop use `scripts/build_laptop.sh [--install]` instead: NDK cross build + package + 16 KB align + sign (`--install` presses HOME first, then `adb install -r` and launches). It runs `fetch_deps.sh`, signs with `${MOBILECAD_KEYSTORE:-debug.keystore}` and refuses to run without that key (it never generates one).
 
@@ -50,7 +50,8 @@ The laptop's `debug.keystore` (gitignored, never commit it) is the canonical deb
 Releases are built, signed and published by the `Release` workflow (`.github/workflows/release.yml`). Every release has the same key.
 
 **Rules for agents:**
-- Never approve a release run, and never start one with a version filled in. Only the owner does. A run with an empty version only tests the build and is fine.
+- Never approve a release run. Only the owner does.
+- Start the workflow with a version only after the owner has said "release <that version>" in this conversation. Without those words, for that exact version, never. A run with an empty version only tests the build and is always fine.
 - Never read, set or delete the release secrets. `gh secret list --env release` (names only) is fine.
 - Never create, open or copy the release key, never ask for its password, and never run `release.sh` with the real key.
 - Never tag or publish by hand, and never delete or retry a failed release without asking.
@@ -58,7 +59,7 @@ Releases are built, signed and published by the `Release` workflow (`.github/wor
 **Making a release:**
 1. Raise `VERSION_NAME` and `VERSION_CODE` in `scripts/version.env` (the only place), name the version in `README.md`, and rewrite `RELEASE_NOTES.md`, which starts with `# MobileCAD <version>` and becomes the release text. Push main.
 2. Run the workflow with an empty version: the build must pass, and publishing is skipped.
-3. The owner starts it with the version and approves the `release` environment. Main must not move until it is published.
+3. The owner starts it with the version, or says "release <version>" and the agent starts it. Only the owner approves the `release` environment. Main must not move until it is published.
 
 **What the workflow checks:** the build job has no secrets and stops early unless the ref is main, the version and notes match, `scripts/release_cert.sha256` exists, and the tag and release don't. The publish job repeats that, compares the APK's SHA-256 with the build job's, signs, and checks the signer, the pinned certificate, the commit and `check_release_apk.sh`. Only then does it create the tag and release, and it downloads both files again to compare them.
 
@@ -180,7 +181,8 @@ src/
 
 ndk-build/
 ├── CMakeLists.txt                            # Primary CMake entry (vk_video copy, compiler-rt flags, 16KB alignment)
-└── AndroidManifest.xml                       # Canonical APK manifest (hasCode=true, Vulkan 1.3/1.4)
+├── AndroidManifest.xml                       # Canonical APK manifest (hasCode=true, Vulkan 1.3/1.4)
+└── res/                                      # App icon: adaptive + themed. Colours per variant: scripts/package_apk.sh
 assets/shaders/*.spv                           # Bundled at package time
 scripts/build_apk.sh                          # Automated one-step build & package & install script
 ```

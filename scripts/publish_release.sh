@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Publish a signed release on GitHub, tag included. Only the owner starts this: through the Release
-# workflow, or by hand after scripts/release.sh when GitHub Actions is unavailable.
+# Publish a signed release on GitHub, tag included. It runs in the Release workflow, which only the owner
+# approves; an agent may start that with a version only after the owner has said "release <that version>"
+# in the conversation. By hand, after scripts/release.sh when GitHub Actions is unavailable: owner only.
 #   scripts/publish_release.sh --check <version>   may this commit be released? Changes nothing.
 #   scripts/publish_release.sh <version> <dir>     publish MobileCAD-arm64-v8a.apk and .sha256 from <dir>
 set -euo pipefail
@@ -45,7 +46,7 @@ if [ "${1:-}" = --check ]; then
     check_only=1
     shift
 fi
-[ $# -eq $((2 - check_only)) ] || { sed -n '2,5p' "$0"; exit 2; }
+[ $# -eq $((2 - check_only)) ] || { sed -n '2,6p' "$0"; exit 2; }
 version="$1"
 tag="v${version}"
 commit="$(git rev-parse HEAD)"

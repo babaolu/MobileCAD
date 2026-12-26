@@ -13,10 +13,11 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 ## Now
 
-_Last updated: 2026-12-25 (Africa/Lagos)._
+_Last updated: 2026-12-26 (Africa/Lagos)._
 
 **Version 1.3.0 is published:** https://github.com/babaolu/MobileCAD/releases/tag/v1.3.0, tag `v1.3.0` on
-`33e4128`, built and signed on GitHub. Only the switch on the owner's phone remains. See "Next tasks".
+`33e4128`, built and signed on GitHub. **Version 1.3.1 (the new app icon)
+is prepared on main and waits for the owner's "release 1.3.1".** See "Next tasks".
 How releases work: `AGENTS.md`.
 
 - Release certificate SHA-256, the same for every release (`scripts/release_cert.sha256`):
@@ -32,9 +33,16 @@ How releases work: `AGENTS.md`.
 
 ## Next tasks, in order
 
-### Switch the owner's phone to 1.3.0 (owner only)
-`com.mobilecad` there is signed with the debug key, so 1.3.0 can't update it. The owner saves their projects to
-Download, uninstalls, installs 1.3.0 from the release page and uses "Open file...". Agents never do this.
+### Publish 1.3.1
+1. **Owner:** look at MobileCAD Dev on the home screen, with themed icons off and on, then say "release 1.3.1".
+2. Check that main hasn't moved, start the `Release` workflow with version 1.3.1, and give the owner the run's
+   link. **Only the owner approves it.** Push nothing until it finishes.
+3. Check the published APK: SHA-256, signer (`scripts/release_cert.sha256`), version and commit. If a step fails,
+   show it; delete and retry nothing without asking. Then record here that 1.3.1 is published.
+
+### Switch the owner's phone to a signed release (owner only)
+`com.mobilecad` there is signed with the debug key, so 1.3.0 and later can't update it. The owner saves their projects to
+Download, uninstalls, installs the latest version from the release page and uses "Open file...". Agents never do this.
 
 ---
 
@@ -66,6 +74,10 @@ Download, uninstalls, installs 1.3.0 from the release page and uses "Open file..
 - **Releases are signed on GitHub** (owner's decision, 2026-12-25; it replaces signing on the laptop). The key is a
   secret of the `release` environment, which needs the owner's approval, and is the same for every release:
   `scripts/release_cert.sha256` pins its certificate. `scripts/release.sh` on the laptop is the fallback.
+- **Who starts a release** (owner's decision, 2026-12-26): an agent may start the `Release` workflow with a version
+  only after the owner says "release <that version>" in that conversation. It never approves a run.
+- **The app icon's design is final.** Shapes: `ndk-build/res/`; colours per variant: `scripts/package_apk.sh`;
+  README picture: `docs/icon.svg`. Don't change the shapes or colours.
 - **Files the app can't replace** (another app's, or from before a reinstall) are never asked about: saves go
   to `<name>_2` and keep that name, exports go to `<name>_2` without renaming the project.
 - **Exit vs leave:** only an explicit Exit clears the workspace. Home and Recents always keep it.

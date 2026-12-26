@@ -1,5 +1,6 @@
 # Builds the release variant. With a version typed in, also signs and publishes it, after the owner
-# approves the "release" environment. Only the owner starts a run with a version or approves one.
+# approves the "release" environment. An agent may start a run with a version only after the owner has
+# said "release <that version>" in the conversation. Only the owner approves a run.
 # Setup and rules: "Releases" in AGENTS.md.
 name: Release
 
