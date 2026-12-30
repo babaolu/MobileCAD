@@ -37,8 +37,7 @@ void CADApp::appendPreviewCorners(std::vector<Vec3f>& out)
         appendCorners(part, place, out);
 }
 
-// After an edit: shows a preview that lies outside the view, and moves the camera away from a part
-// that has grown up to it
+// After an edit: shows a preview or a part that has grown out of the view
 void CADApp::watchEditedPart()
 {
     if (ImGui::IsAnyItemActive() || m_sheet != SheetState::Half || m_tab != UiTab::Edit ||
@@ -74,18 +73,15 @@ void CADApp::watchEditedPart()
             requestFitIfHidden(index);
     }
 
+    // Only a large change counts, so that a close look at a detail stays while its size is stepped
     std::vector<Vec3f> corners;
     appendCorners(m_objects[index], m_objects[index].getModelMatrix(), corners);
-    bool inside = false;
-    if (!corners.empty())
-    {
-        const Vec3f centre = (corners[0] + corners[7]) * 0.5f;
-        const float radius = (corners[7] - corners[0]).length() * 0.5f;
-        inside = (m_camera.getEyePosition() - centre).length() < radius * 1.3f;
-    }
-    if (inside && !m_eyeInPart && m_watchedPart == m_objects[index].name && !m_cameraMoveTo)
+    const float size = corners.empty() ? 0.0f : (corners[7] - corners[0]).length();
+    const bool samePart = m_watchedPart == m_objects[index].name;
+    if (samePart && size > m_watchedSize * 1.25f)
         requestFitIfHidden(index);
-    m_eyeInPart = inside;
+    if (!samePart || size < m_watchedSize || size > m_watchedSize * 1.25f)
+        m_watchedSize = size;
     m_watchedPart = m_objects[index].name;
 }
 
@@ -131,7 +127,7 @@ void CADApp::updateCamera(const ShellLayout& l)
     {
         const bool always = m_fitRequest == FitRequest::Always;
         m_fitRequest = FitRequest::None;
-        if (always || !partsFullyVisible(l, m_fitFirstPart))
+        if (always || !partsFullyVisible(l, m_fitFirstPart) || sceneLooksTiny())
             startFit(l);
     }
     if (!m_cameraMoveTo)
@@ -229,6 +225,22 @@ void CADApp::startFit(const ShellLayout& l)
     m_cameraMoveFrom = m_camera;
     m_cameraMoveTo = to;
     m_cameraMoveTime = 0.0f;
+}
+
+// Whether all parts together are only a speck, as after a city was replaced by a mug
+bool CADApp::sceneLooksTiny()
+{
+    std::vector<Vec3f> points;
+    for (const auto& obj : m_objects)
+        appendCorners(obj, obj.getModelMatrix(), points);
+    appendPreviewCorners(points);
+    if (points.empty())
+        return false;
+    const rendering::Camera camera = settledCamera();
+    float farthest = 0.0f;
+    for (const Vec3f& p : points)
+        farthest = std::max(farthest, (p - points[0]).length());
+    return farthest < camera.m_distance * 0.1f;
 }
 
 // Whether the parts from `first` on are inside the free area and not behind the compass or the view

@@ -51,6 +51,7 @@ class CADApp
     void init(ANativeWindow* window);
     bool drawFrame();  // returns false on device-loss → caller should exit
     void cleanup();
+    void dropMeshes();
     void onWindowResized(ANativeWindow* window, int32_t width, int32_t height);
     void onTouchEvent(int32_t action, int32_t pointerCount, float x0, float y0, float x1, float y1);
 
@@ -259,6 +260,7 @@ class CADApp
     void requestFitIfHidden(size_t firstPart);
     void appendPreviewCorners(std::vector<utils::math::Vec3f>& out);
     void watchEditedPart();
+    bool sceneLooksTiny();
     void stopCameraMove();
     rendering::Camera settledCamera() const;  // where the current move ends
     FitRequest m_fitRequest{FitRequest::None};
@@ -266,7 +268,7 @@ class CADApp
     size_t m_fitFirstPart{0};
     std::vector<float> m_watchedSettings;  // of the tool's preview (watchEditedPart)
     std::string m_watchedPart;
-    bool m_eyeInPart{false};  // or right in front of it
+    float m_watchedSize{0.0f};
     int m_fitDelay{0};
     rendering::Camera m_cameraMoveFrom;
     std::optional<rendering::Camera> m_cameraMoveTo;

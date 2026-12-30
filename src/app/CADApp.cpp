@@ -415,6 +415,15 @@ void CADApp::restoreProjectRecord(const std::string& autosavePath)
     LOGI("restore: project file %s", m_projectFile.empty() ? "none" : m_projectFile.c_str());
 }
 
+// Every mesh of this window. One kept longer would be freed on the next window's device, and crash.
+void CADApp::dropMeshes()
+{
+    m_objects.clear();
+    m_sketchLineMesh.reset();
+    m_gridMesh.reset();
+    m_previewMesh.reset();
+}
+
 void CADApp::cleanup()
 {
     cancelJob();
@@ -428,9 +437,7 @@ void CADApp::cleanup()
     {
         LOGE("cleanup: device lost — skipping vkDestroy calls");
         // The member destructors would still make them: drop the handles instead
-        m_objects.clear();
-        m_sketchLineMesh.reset();
-        m_gridMesh.reset();
+        dropMeshes();
         rendering::MeshBuffer::abandonRetired();
         (void)m_swapchain.release();
         (void)m_vkContext.release();
@@ -443,12 +450,7 @@ void CADApp::cleanup()
         vkDeviceWaitIdle(device);
     }
 
-    m_objects.clear();
-    m_sketchLineMesh.reset();
-    if (m_gridMesh)
-    {
-        m_gridMesh.reset();
-    }
+    dropMeshes();
     if (m_imguiDescriptorPool != VK_NULL_HANDLE)
     {
         ImGui_ImplVulkan_Shutdown();
