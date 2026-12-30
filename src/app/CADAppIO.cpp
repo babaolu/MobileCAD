@@ -220,7 +220,11 @@ void CADApp::replaceScene(std::vector<SceneObject> objects)
     const int oldSelected = m_selectedIndex;
     const bool oldDirty = m_dirty;
     std::swap(m_objects, objects);
-    m_selectedIndex = m_objects.empty() ? -1 : 0;
+    const auto picked = std::find_if(m_objects.begin(), m_objects.end(),
+                                     [](const SceneObject& o) { return o.isSelected; });
+    m_selectedIndex = m_objects.empty()           ? -1
+                      : picked != m_objects.end() ? static_cast<int>(picked - m_objects.begin())
+                                                  : 0;
     try
     {
         for (size_t i = 0; i < m_objects.size(); ++i)

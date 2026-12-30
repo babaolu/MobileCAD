@@ -257,11 +257,16 @@ class CADApp
     void requestView(ViewDirection direction);  // turn that way and fit all parts
     // Fit all parts, but only if one of those from `firstPart` on isn't fully visible
     void requestFitIfHidden(size_t firstPart);
+    void appendPreviewCorners(std::vector<utils::math::Vec3f>& out);
+    void watchEditedPart();
     void stopCameraMove();
     rendering::Camera settledCamera() const;  // where the current move ends
     FitRequest m_fitRequest{FitRequest::None};
     ViewDirection m_fitDirection{ViewDirection::Current};
     size_t m_fitFirstPart{0};
+    std::vector<float> m_watchedSettings;  // of the tool's preview (watchEditedPart)
+    std::string m_watchedPart;
+    bool m_eyeInPart{false};  // or right in front of it
     int m_fitDelay{0};
     rendering::Camera m_cameraMoveFrom;
     std::optional<rendering::Camera> m_cameraMoveTo;
@@ -563,7 +568,7 @@ class CADApp
     float settledCoveredHeight(const ShellLayout& l) const;
     void updateCamera(const ShellLayout& l);
     void startFit(const ShellLayout& l);
-    bool partsFullyVisible(const ShellLayout& l, size_t first) const;
+    bool partsFullyVisible(const ShellLayout& l, size_t first);
     // Place of the compass and the view buttons in the area that ends at `bottom`
     struct ViewButtons
     {

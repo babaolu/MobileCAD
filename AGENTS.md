@@ -248,6 +248,11 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 - Anything that puts MobileCAD or another app on screen runs through `scripts/on_phone.sh`. Put a whole test (launch, taps, screenshots, logcat) in one command or temporary script, not one `adb` call at a time.
 - A test that needs a popup to stay open must fit in one batch, because each batch ends back in Termux. The scene survives the switch.
 - Before a group of taps, check that MobileCAD is the focused app. If it isn't, stop the batch with an error, because the taps would land in another app.
+- A notification banner covers the top bar for a few seconds, and a tap on it opens somebody's private message. Before
+  every tap or swipe in the top 700 px, check that the `NotificationShade` window says `isReadyForDisplay()=false`
+  (`dumpsys window windows`), and wait if it doesn't.
+- When another app or a call comes to the front, end the command with code 75: `on_phone.sh` then leaves the screen as
+  it is. A phone counts as at rest only when `lastUserActivityTime` hasn't changed for a minute and no call is on.
 - Never ask the owner anything, wait for approval, or report while MobileCAD is on screen.
 - A batch that timed out or stopped with an error is not a pass. Say so in the report.
 

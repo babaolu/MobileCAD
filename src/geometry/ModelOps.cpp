@@ -1239,6 +1239,8 @@ Result mirror(const Solid& solid, int axis, double position, bool join, const Co
     return finish(image, ctx, "The part is empty.");
 }
 
+// The laptop needs 4.4 s for 3,000 triangles, and the phone was as fast there for 256 (0.9 s) and
+// 1,100 (1.5 s), so the largest allowed part should take about 6 s
 size_t hollowLimit()
 {
     return 4000;
