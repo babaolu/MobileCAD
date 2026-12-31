@@ -7,6 +7,8 @@
 #include <functional>
 #include <string>
 
+#include "app/BackgroundJob.h"
+#include "scene/PartBuilder.h"
 #include "scene/SceneTypes.h"
 #include "utils/math/Vec3.h"
 
@@ -17,12 +19,19 @@
 namespace app
 {
 
-// Material preset table (CADAppScene.cpp); used by geometry rebuilds and the material panel
-SurfaceMaterial getPresetMaterial(int preset, const utils::math::Vec3f& currentColor);
-
 // User "UI size" multipliers and their names (UiStyle.cpp); used by prefs and the display panel
 extern const float kUiSizes[4];
 extern const char* const kUiSizeNames[4];
+
+// Solids of all parts in the scene. False, with the reason in `result`, if one isn't closed.
+bool worldSolids(const std::vector<SceneObject>& parts, std::vector<SolidWithMaterials>& out,
+                 JobResult& result);
+
+// Lengths in metres. kSizeFormat shows 3 decimals below 1 m and steps are finer there (UiControls)
+inline constexpr float kSizeStep = 0.05f;
+inline constexpr float kMinSize = 0.01f;
+inline constexpr float kMaxSize = 50.0f;
+inline constexpr const char* kSizeFormat = "metres";
 
 // CADAppIO.cpp
 bool writeFileSafely(const std::string& path, const std::function<bool(const std::string&)>& write);

@@ -14,7 +14,7 @@ class Camera
    public:
     // Far enough out to show a 100 m scene in the narrow part of the screen a half-open sheet
     // leaves
-    static constexpr float kMinDistance = 0.5f;
+    static constexpr float kMinDistance = 0.01f;  // a 1 cm part fills the view from here
     static constexpr float kMaxDistance = 1500.0f;
 
     utils::math::Vec3f m_target{0.0f, 0.0f, 0.0f};
@@ -22,10 +22,12 @@ class Camera
     float m_pitch{0.523599f};  // 30 deg in radians
     float m_distance{4.0f};
     float m_fovY{0.785398f};  // 45 deg in radians
-    float m_zNear{0.1f};
-    float m_zFar{5000.0f};  // depth is reversed, so a far plane this far costs no precision
+    float m_zFar{5000.0f};    // depth is reversed, so a far plane this far costs no precision
 
     Camera() = default;
+
+    // Moves in with the camera, so that small parts aren't cut off
+    float nearPlane() const noexcept { return std::min(0.1f, m_distance * 0.05f); }
 
     utils::math::Vec3f getEyePosition() const noexcept
     {
@@ -106,7 +108,7 @@ class Camera
 
     utils::math::Mat4f getViewProjectionMatrix(float aspect) const noexcept
     {
-        auto proj = utils::math::Mat4f::perspective(m_fovY, aspect, m_zNear, m_zFar);
+        auto proj = utils::math::Mat4f::perspective(m_fovY, aspect, nearPlane(), m_zFar);
         auto view = getViewMatrix();
         return proj * view;
     }

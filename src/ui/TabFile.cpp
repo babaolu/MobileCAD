@@ -114,7 +114,8 @@ void CADApp::renderFileScanner()
                 }
                 else
                 {
-                    importMeshFile(selPath);
+                    importMeshFile(selPath, std::filesystem::path(selPath).filename().string(),
+                                   false);
                 }
             }
         }

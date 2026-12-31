@@ -45,8 +45,9 @@ MobileCAD/
 │   │   ├── CADApp.h           # Main application class orchestrator
 │   │   ├── CADApp.cpp         # Core: init, teardown, undo/redo history, session, autosave
 │   │   ├── CADAppRender.cpp   # Vulkan setup, resize, drawFrame, recordCommandBuffer
-│   │   ├── CADAppScene.cpp    # Geometry rebuilds, materials, CSG, sketch, wall chain
-│   │   ├── CADAppIO.cpp       # Export, .mcad/.mcadx save/load, mesh import
+│   │   ├── CADAppScene.cpp    # Geometry rebuilds, materials, sketch points, wall chain
+│   │   ├── CADAppTools.cpp    # Worker thread jobs, Subtract and Union
+│   │   ├── CADAppIO.cpp       # Export, .mcad/.mcadx save/load
 │   │   ├── CADAppInput.cpp    # onTouchEvent handlers and per-mode tap dispatch
 │   │   └── CADAppInternal.h   # LOG macros + shared declarations
 │   ├── scene/SceneTypes.h     # Scene object, params, history and session types

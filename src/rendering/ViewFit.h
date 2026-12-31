@@ -54,7 +54,9 @@ inline std::optional<Camera> fitCamera(const Camera& direction,
     const float middle = (nearest + farthest) * 0.5f;
     float ez = std::min((exMax - exMin) / (window.right - window.left),
                         (eyMax - eyMin) / (window.top - window.bottom));
-    ez = std::min({ez, nearest - 2.0f * direction.m_zNear, middle - Camera::kMinDistance});
+    // The nearest point stays 2 near planes away: 0.2 m, or a tenth of the distance if that is less
+    const float clear = std::max(nearest - 0.2f, middle - (middle - nearest) / 0.9f);
+    ez = std::min({ez, clear, middle - Camera::kMinDistance});
     ez = std::max(ez, middle - Camera::kMaxDistance);
     const float ex = ((exMin + window.right * ez) + (exMax + window.left * ez)) * 0.5f;
     const float ey = ((eyMin + window.top * ez) + (eyMax + window.bottom * ez)) * 0.5f;

@@ -29,6 +29,8 @@ namespace app
 void CADApp::onTouchEvent(int32_t action, int32_t pointerCount, float x0, float y0, float x1,
                           float y1)
 {
+    if (m_job)
+        return;  // nothing can be edited while a step is running
     if (action == AMOTION_EVENT_ACTION_DOWN)
     {
         onTouchDown(x0, y0);
@@ -78,40 +80,37 @@ void CADApp::onTouchDown(float x0, float y0)
     m_cameraAtDown = m_camera;
     m_sketchAtDown = m_sketchPoints;
 
-    if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand && m_swapchain)
-    {
-        float screenW = static_cast<float>(getSwapchainExtentW());
-        float screenH = static_cast<float>(getSwapchainExtentH());
-        if (screenW > 0.0f && screenH > 0.0f)
-        {
-            const auto viewProj = screenMatrix();
-            auto ray = utils::math::Ray::screenPointToRay(x0, y0, screenW, screenH, viewProj);
-            if (std::abs(ray.dir.y) > 1e-4f)
-            {
-                float t = -ray.origin.y / ray.dir.y;
-                if (t > 0.0f)
-                {
-                    float hitX = ray.origin.x + t * ray.dir.x;
-                    float hitZ = ray.origin.z + t * ray.dir.z;
-                    if (m_sketchPoints.empty())
-                    {
-                        m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                        rebuildSketchMesh();
-                    }
-                    else
-                    {
-                        float dx = hitX - m_sketchPoints.back().x;
-                        float dz = hitZ - m_sketchPoints.back().z;
-                        if (std::hypot(dx, dz) >= 0.10f)
-                        {
-                            m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                            rebuildSketchMesh();
-                        }
-                    }
-                }
-            }
-        }
-    }
+    if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand)
+        addFreehandPoint(x0, y0);
+}
+
+float CADApp::snapped(float v) const
+{
+    return m_snapStep > 0.0f ? std::round(v / m_snapStep) * m_snapStep : v;
+}
+
+// A point on the ground under the finger, once it is far enough from the last one: 10 cm, or less
+// when looking at something small
+void CADApp::addFreehandPoint(float x, float y)
+{
+    const float w = static_cast<float>(getSwapchainExtentW());
+    const float h = static_cast<float>(getSwapchainExtentH());
+    if (!m_swapchain || w <= 0.0f || h <= 0.0f)
+        return;
+    const auto ray = utils::math::Ray::screenPointToRay(x, y, w, h, screenMatrix());
+    if (std::abs(ray.dir.y) <= 1e-4f)
+        return;
+    const float t = -ray.origin.y / ray.dir.y;
+    if (t <= 0.0f)
+        return;
+    const utils::math::Vec3f hit{ray.origin.x + t * ray.dir.x, 0.005f,
+                                 ray.origin.z + t * ray.dir.z};
+    const float spacing = std::min(0.10f, m_camera.m_distance * 0.02f);
+    if (!m_sketchPoints.empty() &&
+        std::hypot(hit.x - m_sketchPoints.back().x, hit.z - m_sketchPoints.back().z) < spacing)
+        return;
+    m_sketchPoints.push_back(hit);
+    rebuildSketchMesh();
 }
 
 void CADApp::onTouchPointerDown(int32_t pointerCount, float x0, float y0, float x1, float y1)
@@ -201,39 +200,9 @@ void CADApp::onTouchMove(int32_t pointerCount, float x0, float y0, float x1, flo
         float drag = std::hypot(x0 - m_downX, y0 - m_downY);
         m_maxDragDist = std::max(m_maxDragDist, drag);
 
-        if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand && m_swapchain)
+        if (m_mode == ToolMode::Sketch && m_sketchTool == SketchTool::Freehand)
         {
-            float screenW = static_cast<float>(getSwapchainExtentW());
-            float screenH = static_cast<float>(getSwapchainExtentH());
-            if (screenW > 0.0f && screenH > 0.0f)
-            {
-                const auto viewProj = screenMatrix();
-                auto ray = utils::math::Ray::screenPointToRay(x0, y0, screenW, screenH, viewProj);
-                if (std::abs(ray.dir.y) > 1e-4f)
-                {
-                    float t = -ray.origin.y / ray.dir.y;
-                    if (t > 0.0f)
-                    {
-                        float hitX = ray.origin.x + t * ray.dir.x;
-                        float hitZ = ray.origin.z + t * ray.dir.z;
-                        if (m_sketchPoints.empty())
-                        {
-                            m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                            rebuildSketchMesh();
-                        }
-                        else
-                        {
-                            float dx = hitX - m_sketchPoints.back().x;
-                            float dz = hitZ - m_sketchPoints.back().z;
-                            if (std::hypot(dx, dz) >= 0.10f)
-                            {
-                                m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                                rebuildSketchMesh();
-                            }
-                        }
-                    }
-                }
-            }
+            addFreehandPoint(x0, y0);
             m_lastTouchX = x0;
             m_lastTouchY = y0;
             return;
@@ -330,7 +299,7 @@ void CADApp::tapMeasure(const utils::math::Ray& ray)
 
     if (hitSurface && hasHitTriangle && m_measureSnapVertex)
     {
-        float bestSnapDist = 0.18f;
+        float bestSnapDist = std::min(0.18f, m_camera.m_distance * 0.03f);
         for (int vi = 0; vi < 3; ++vi)
         {
             float d = (hitTriVerts[vi] - bestWorldHit).length();
@@ -351,11 +320,8 @@ void CADApp::tapMeasure(const utils::math::Ray& ray)
             if (t > 0.0f)
             {
                 bestWorldHit = {ray.origin.x + t * ray.dir.x, 0.0f, ray.origin.z + t * ray.dir.z};
-                if (m_snapToGrid)
-                {
-                    bestWorldHit.x = std::round(bestWorldHit.x / 0.25f) * 0.25f;
-                    bestWorldHit.z = std::round(bestWorldHit.z / 0.25f) * 0.25f;
-                }
+                bestWorldHit.x = snapped(bestWorldHit.x);
+                bestWorldHit.z = snapped(bestWorldHit.z);
                 hitSurface = true;
             }
         }
@@ -393,11 +359,8 @@ void CADApp::tapWallChain(const utils::math::Ray& ray)
         {
             float hitX = ray.origin.x + t * ray.dir.x;
             float hitZ = ray.origin.z + t * ray.dir.z;
-            if (m_snapToGrid)
-            {
-                hitX = std::round(hitX / 0.25f) * 0.25f;
-                hitZ = std::round(hitZ / 0.25f) * 0.25f;
-            }
+            hitX = snapped(hitX);
+            hitZ = snapped(hitZ);
             addWallChainPoint({hitX, 0.0f, hitZ});
         }
     }
@@ -413,11 +376,8 @@ void CADApp::tapSketch(const utils::math::Ray& ray)
         {
             float hitX = ray.origin.x + t * ray.dir.x;
             float hitZ = ray.origin.z + t * ray.dir.z;
-            if (m_snapToGrid)
-            {
-                hitX = std::round(hitX / 0.25f) * 0.25f;
-                hitZ = std::round(hitZ / 0.25f) * 0.25f;
-            }
+            hitX = snapped(hitX);
+            hitZ = snapped(hitZ);
 
             switch (m_sketchTool)
             {
@@ -429,60 +389,9 @@ void CADApp::tapSketch(const utils::math::Ray& ray)
                      m_sketchPoints.size());
                 break;
             case SketchTool::Freehand:
-                if (m_sketchPoints.empty())
-                {
-                    m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                    rebuildSketchMesh();
-                }
-                else
-                {
-                    float dx = hitX - m_sketchPoints.back().x;
-                    float dz = hitZ - m_sketchPoints.back().z;
-                    if (std::hypot(dx, dz) >= 0.10f)
-                    {
-                        m_sketchPoints.push_back({hitX, 0.005f, hitZ});
-                        rebuildSketchMesh();
-                    }
-                }
-                break;
-            case SketchTool::Circle:
-                m_sketchPoints = geometry::Primitives::create2DCircle(
-                    hitX, hitZ, m_sketchDimX * 0.5f, m_sketchSegments);
-                rebuildSketchMesh();
-                LOGI("Stamped Circle at (%.2f, %.2f) rad=%.2f", hitX, hitZ, m_sketchDimX * 0.5f);
-                break;
-            case SketchTool::Ellipse:
-                m_sketchPoints = geometry::Primitives::create2DEllipse(
-                    hitX, hitZ, m_sketchDimX * 0.5f, m_sketchDimZ * 0.5f, m_sketchSegments);
-                rebuildSketchMesh();
-                LOGI("Stamped Ellipse at (%.2f, %.2f) rx=%.2f, rz=%.2f", hitX, hitZ,
-                     m_sketchDimX * 0.5f, m_sketchDimZ * 0.5f);
-                break;
-            case SketchTool::Square:
-                m_sketchPoints = geometry::Primitives::create2DSquare(hitX, hitZ, m_sketchDimX);
-                rebuildSketchMesh();
-                LOGI("Stamped Square at (%.2f, %.2f) side=%.2f", hitX, hitZ, m_sketchDimX);
-                break;
-            case SketchTool::Rectangle:
-                m_sketchPoints =
-                    geometry::Primitives::create2DRectangle(hitX, hitZ, m_sketchDimX, m_sketchDimZ);
-                rebuildSketchMesh();
-                LOGI("Stamped Rectangle at (%.2f, %.2f) w=%.2f, d=%.2f", hitX, hitZ, m_sketchDimX,
-                     m_sketchDimZ);
-                break;
-            case SketchTool::Triangle:
-                m_sketchPoints =
-                    geometry::Primitives::create2DTriangle(hitX, hitZ, m_sketchDimX, m_sketchDimZ);
-                rebuildSketchMesh();
-                LOGI("Stamped Triangle at (%.2f, %.2f) base=%.2f, h=%.2f", hitX, hitZ, m_sketchDimX,
-                     m_sketchDimZ);
-                break;
-            case SketchTool::Wave:
-                m_sketchPoints = geometry::Primitives::create2DWave(hitX, hitZ, m_sketchDimX,
-                                                                    m_sketchDimZ, m_sketchSegments);
-                rebuildSketchMesh();
-                LOGI("Stamped Wave at (%.2f, %.2f) len=%.2f, amp=%.2f", hitX, hitZ, m_sketchDimX,
-                     m_sketchDimZ * 0.3f);
+                break;  // drawn as the finger moves
+            default:
+                stampSketchShape(hitX, hitZ);
                 break;
             }
         }

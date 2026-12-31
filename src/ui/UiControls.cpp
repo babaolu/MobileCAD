@@ -28,6 +28,25 @@ namespace app
 {
 using namespace ui;  // layout helpers (ui/UiWidgets.h)
 
+// Lengths (kSizeFormat): 3 decimals below 1 m, 2 above
+static std::string formatValue(const char* format, float value)
+{
+    char buf[64];
+    if (format == kSizeFormat)
+        format = std::abs(value) < 0.9995f && value != 0.0f ? "%.3f" : "%.2f";
+    snprintf(buf, sizeof(buf), format, static_cast<double>(value));
+    return buf;
+}
+
+// Next value for a length: steps of about a tenth below 0.5 m, so that small parts can be stepped
+static float stepLength(float value, float step, bool up)
+{
+    const float size = std::abs(value) + (up == (value >= 0.0f) ? 1e-5f : -1e-5f);
+    const float fine = size < 0.05f ? 0.001f : size < 0.5f ? 0.01f : step;
+    const float s = std::min(step, fine);
+    return std::round((value + (up ? s : -s)) / s) * s;
+}
+
 void CADApp::openNumpad(const char* title, float initialValue, float minVal, float maxVal,
                         float defaultVal, const char* format, std::function<void(float)> apply)
 {
@@ -37,9 +56,7 @@ void CADApp::openNumpad(const char* title, float initialValue, float minVal, flo
     m_numpad.defaultVal = defaultVal;
     m_numpad.apply = std::move(apply);
 
-    char buf[64];
-    snprintf(buf, sizeof(buf), format, initialValue);
-    m_numpad.inputBuffer = buf;
+    m_numpad.inputBuffer = formatValue(format, initialValue);
     m_numpadNeedOpen = true;
 }
 
@@ -110,7 +127,8 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     }
 
     // [-] hold-repeat stepper
-    if (stepButton("-##dec", btnW))
+    const std::string id = std::string("##") + label;  // also names the buttons for test scripts
+    if (stepButton(("-" + id).c_str(), btnW))
     {
         action = StepperAction::Decrement;
     }
@@ -118,7 +136,7 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     ImGui::SameLine();
 
     // [ value ] Direct-type button
-    if (ImGui::Button(valueText, ImVec2(valW, 0.0f)))
+    if (ImGui::Button((valueText + id).c_str(), ImVec2(valW, 0.0f)))
     {
         action = StepperAction::OpenKeypad;
     }
@@ -126,7 +144,7 @@ CADApp::StepperAction CADApp::drawStepperRow(const char* label, const char* valu
     ImGui::SameLine();
 
     // [+] hold-repeat stepper
-    if (stepButton("+##inc", btnW))
+    if (stepButton(("+" + id).c_str(), btnW))
     {
         action = StepperAction::Increment;
     }
@@ -149,23 +167,21 @@ bool CADApp::drawNumericControl(const char* label, FloatTarget target, float ste
     if (!value)
         return false;
 
-    char valBuf[32];
-    char minBuf[32];
-    char maxBuf[32];
-    snprintf(valBuf, sizeof(valBuf), format, *value);
-    snprintf(minBuf, sizeof(minBuf), format, minVal);
-    snprintf(maxBuf, sizeof(maxBuf), format, maxVal);
-    const char* widest = std::strlen(minBuf) > std::strlen(maxBuf) ? minBuf : maxBuf;
+    const std::string valText = formatValue(format, *value);
+    const std::string minText = formatValue(format, minVal);
+    const std::string maxText = formatValue(format, maxVal);
+    const std::string& widest = minText.size() > maxText.size() ? minText : maxText;
+    const bool length = format == kSizeFormat;
 
     bool changed = false;
-    switch (drawStepperRow(label, valBuf, widest))
+    switch (drawStepperRow(label, valText.c_str(), widest.c_str()))
     {
     case StepperAction::Decrement:
-        *value = std::max(*value - step, minVal);
+        *value = std::max(length ? stepLength(*value, step, false) : *value - step, minVal);
         changed = true;
         break;
     case StepperAction::Increment:
-        *value = std::min(*value + step, maxVal);
+        *value = std::min(length ? stepLength(*value, step, true) : *value + step, maxVal);
         changed = true;
         break;
     case StepperAction::OpenKeypad:
@@ -249,7 +265,8 @@ bool CADApp::drawIntControl(const char* label, IntTarget target, int step, int m
 }
 
 bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, float minVal,
-                             float maxVal, float resetVal, std::function<void()> onChanged)
+                             float maxVal, float resetVal, std::function<void()> onChanged,
+                             bool lengths)
 {
     utils::math::Vec3f* vec = target ? target() : nullptr;
     if (!vec)
@@ -281,19 +298,18 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         {"Y", &utils::math::Vec3f::y, theme::kSuccess},
         {"Z", &utils::math::Vec3f::z, theme::kAccentText},
     };
-    const char* fmt = (maxVal > 100.0f) ? "%.0f" : "%.2f";
+    const char* fmt = lengths ? kSizeFormat : (maxVal > 100.0f) ? "%.0f" : "%.2f";
 
     // Value box wide enough for any value in range (and the current ones)
-    char minBuf[32];
-    char maxBuf[32];
-    char curBuf[3][32];
-    snprintf(minBuf, sizeof(minBuf), fmt, minVal);
-    snprintf(maxBuf, sizeof(maxBuf), fmt, maxVal);
+    const std::string minText = formatValue(fmt, minVal);
+    const std::string maxText = formatValue(fmt, maxVal);
+    std::string current[3];
     for (int i = 0; i < 3; ++i)
-        snprintf(curBuf[i], sizeof(curBuf[i]), fmt, (*vec).*axes[i].field);
+        current[i] = formatValue(fmt, (*vec).*axes[i].field);
     const float btnW = touchTarget();
     const float gap = dp(2.0f);
-    const float valW = valueBoxWidth({minBuf, maxBuf, curBuf[0], curBuf[1], curBuf[2]});
+    const float valW = valueBoxWidth({minText.c_str(), maxText.c_str(), current[0].c_str(),
+                                      current[1].c_str(), current[2].c_str()});
     const float letterW = ImGui::CalcTextSize("X").x;
     const float groupW = letterW + btnW * 2.0f + valW + gap * 3.0f;
     const float cellPad = ImGui::GetStyle().CellPadding.x * 2.0f;
@@ -303,6 +319,7 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
     auto drawAxis = [&](int i)
     {
         float& axisVal = (*vec).*axes[i].field;
+        const std::string id = std::string("##") + label + " " + axes[i].name;
         ImGui::PushID(axes[i].name);
 
         // Colored axis letter
@@ -314,9 +331,9 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImGui::SameLine(0.0f, gap);
 
         // [-] button
-        if (stepButton("-##dec", btnW))
+        if (stepButton(("-" + id).c_str(), btnW))
         {
-            axisVal -= step;
+            axisVal = lengths ? stepLength(axisVal, step, false) : axisVal - step;
             if (axisVal < minVal)
                 axisVal = minVal;
             changed = true;
@@ -325,10 +342,8 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImGui::SameLine(0.0f, gap);
 
         // [ val ] direct-type button (fills a stretched table cell)
-        char valBuf[32];
-        snprintf(valBuf, sizeof(valBuf), fmt, axisVal);
         float boxW = std::max(valW, ImGui::GetContentRegionAvail().x - btnW - gap);
-        if (ImGui::Button(valBuf, ImVec2(boxW, 0.0f)))
+        if (ImGui::Button((formatValue(fmt, axisVal) + id).c_str(), ImVec2(boxW, 0.0f)))
         {
             std::string fullTitle = std::string(label) + " " + axes[i].name;
             openNumpad(fullTitle.c_str(), axisVal, minVal, maxVal, resetVal, fmt,
@@ -346,9 +361,9 @@ bool CADApp::drawVec3Control(const char* label, Vec3Target target, float step, f
         ImGui::SameLine(0.0f, gap);
 
         // [+] button
-        if (stepButton("+##inc", btnW))
+        if (stepButton(("+" + id).c_str(), btnW))
         {
-            axisVal += step;
+            axisVal = lengths ? stepLength(axisVal, step, true) : axisVal + step;
             if (axisVal > maxVal)
                 axisVal = maxVal;
             changed = true;

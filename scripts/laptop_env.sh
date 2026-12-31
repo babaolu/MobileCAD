@@ -45,6 +45,7 @@ build_native()
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-34 \
             -DCMAKE_BUILD_TYPE="$2" \
+            -DMOBILECAD_UI_PROBE="${MOBILECAD_UI_PROBE:-OFF}" \
             -G Ninja
     fi
     ninja -C "$1" -j "${MOBILECAD_JOBS:-2}"

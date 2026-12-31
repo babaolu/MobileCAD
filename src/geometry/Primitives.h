@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "geometry/ModelOps.h"
 #include "manifold/manifold.h"
 #include "rendering/MeshBuffer.h"
 #include "utils/math/Vec3.h"
@@ -129,42 +130,28 @@ class Primitives
         const float botColor[3] = {0.50f, 0.52f, 0.58f};   // Cast Iron Bottom
         const float twoPi = 6.28318530718f;
 
-        // A. Side shell (smooth radial normals)
-        uint32_t sideBase = static_cast<uint32_t>(vertices.size());
-        for (uint32_t i = 0; i <= segments; ++i)
+        // A. Side wall (Surface 2): smooth normals, or flat ones when the corners are meant to show
+        const bool flat = segments <= 8;
+        const auto addSideEdge = [&](float at, float normalAt)
         {
-            float theta = twoPi * static_cast<float>(i) / static_cast<float>(segments);
-            float cosT = std::cos(theta);
-            float sinT = std::sin(theta);
-            float nx = cosT;
-            float nz = sinT;
-
-            // Bottom vertex at Y = 0 (Side Wall: Surface 2)
-            vertices.push_back({{radius * cosT, 0.0f, radius * sinT},
-                                {nx, 0.0f, nz},
-                                {sideColor[0], sideColor[1], sideColor[2]},
-                                {0.35f, 0.35f, 2.0f}});
-            // Top vertex at Y = height (Side Wall: Surface 2)
-            vertices.push_back({{radius * cosT, height, radius * sinT},
-                                {nx, 0.0f, nz},
-                                {sideColor[0], sideColor[1], sideColor[2]},
-                                {0.35f, 0.35f, 2.0f}});
-        }
-
+            const float theta = twoPi * at / static_cast<float>(segments);
+            const float phi = twoPi * normalAt / static_cast<float>(segments);
+            for (float y : {0.0f, height})
+                vertices.push_back({{radius * std::cos(theta), y, radius * std::sin(theta)},
+                                    {std::cos(phi), 0.0f, std::sin(phi)},
+                                    {sideColor[0], sideColor[1], sideColor[2]},
+                                    {0.35f, 0.35f, 2.0f}});
+        };
         for (uint32_t i = 0; i < segments; ++i)
         {
-            uint32_t b0 = sideBase + i * 2;
-            uint32_t t0 = b0 + 1;
-            uint32_t b1 = b0 + 2;
-            uint32_t t1 = b0 + 3;
-
-            indices.push_back(b0);
-            indices.push_back(b1);
-            indices.push_back(t1);
-
-            indices.push_back(b0);
-            indices.push_back(t1);
-            indices.push_back(t0);
+            const float at = static_cast<float>(i);
+            const uint32_t b0 = static_cast<uint32_t>(vertices.size());
+            addSideEdge(at, flat ? at + 0.5f : at);
+            addSideEdge(at + 1.0f, flat ? at + 0.5f : at + 1.0f);
+            const uint32_t t0 = b0 + 1;
+            const uint32_t b1 = b0 + 2;
+            const uint32_t t1 = b0 + 3;
+            indices.insert(indices.end(), {b0, t1, b1, b0, t0, t1});
         }
 
         // B. Top cap (Surface 0, flat +Y normal)
@@ -276,333 +263,24 @@ class Primitives
     // clustering
     static MeshData fromManifold(const manifold::Manifold& m, const float defaultColor[3] = nullptr)
     {
-        std::vector<rendering::Vertex> vertices;
-        std::vector<uint32_t> indices;
-
-        if (m.IsEmpty())
-            return {std::move(vertices), std::move(indices)};
-
         const float* col = defaultColor ? defaultColor : kDefaultMeshColor;
-
-        manifold::MeshGL gl = m.GetMeshGL();
-        size_t numTriVerts = gl.triVerts.size();
-        size_t numVerts = gl.NumVert();
-        if (numTriVerts < 3 || numVerts == 0)
-            return {std::move(vertices), std::move(indices)};
-
-        size_t numTris = numTriVerts / 3;
-        int numProp = gl.numProp;
-
-        // 1. Extract triangle geometry and compute exact geometric face normals
-        struct TriInfo
-        {
-            uint32_t v[3];
-            utils::math::Vec3f normal;
-            utils::math::Vec3f center;
-            int surfaceId{0};
-        };
-
-        std::vector<TriInfo> tris(numTris);
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            uint32_t i0 = gl.triVerts[t * 3 + 0];
-            uint32_t i1 = gl.triVerts[t * 3 + 1];
-            uint32_t i2 = gl.triVerts[t * 3 + 2];
-            tris[t].v[0] = i0;
-            tris[t].v[1] = i1;
-            tris[t].v[2] = i2;
-
-            utils::math::Vec3f p0{gl.vertProperties[i0 * numProp + 0],
-                                  gl.vertProperties[i0 * numProp + 1],
-                                  gl.vertProperties[i0 * numProp + 2]};
-            utils::math::Vec3f p1{gl.vertProperties[i1 * numProp + 0],
-                                  gl.vertProperties[i1 * numProp + 1],
-                                  gl.vertProperties[i1 * numProp + 2]};
-            utils::math::Vec3f p2{gl.vertProperties[i2 * numProp + 0],
-                                  gl.vertProperties[i2 * numProp + 1],
-                                  gl.vertProperties[i2 * numProp + 2]};
-
-            tris[t].center = (p0 + p1 + p2) * (1.0f / 3.0f);
-            utils::math::Vec3f fn = (p1 - p0).cross(p2 - p0);
-            float len = fn.length();
-            if (len > 1e-7f)
-            {
-                tris[t].normal = fn * (1.0f / len);
-            }
-            else
-            {
-                tris[t].normal = {0.0f, 1.0f, 0.0f};
-            }
-        }
-
-        // 2. Build edge adjacency map to cluster triangles into logical surfaces
-        // Two triangles are adjacent if they share an edge (v0, v1)
-        std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> edgeToTris;
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            for (int e = 0; e < 3; ++e)
-            {
-                uint32_t a = tris[t].v[e];
-                uint32_t b = tris[t].v[(e + 1) % 3];
-                if (a > b)
-                    std::swap(a, b);
-                edgeToTris[{a, b}].push_back(static_cast<uint32_t>(t));
-            }
-        }
-
-        // Adjacency graph between triangles
-        std::vector<std::vector<uint32_t>> triNeighbors(numTris);
-        for (const auto& pair : edgeToTris)
-        {
-            const auto& list = pair.second;
-            for (size_t i = 0; i < list.size(); ++i)
-            {
-                for (size_t j = i + 1; j < list.size(); ++j)
-                {
-                    triNeighbors[list[i]].push_back(list[j]);
-                    triNeighbors[list[j]].push_back(list[i]);
-                }
-            }
-        }
-
-        // Connected component flood-fill across adjacent triangles whose face normals are within 35
-        // deg (dot > 0.82)
-        std::vector<bool> visited(numTris, false);
-        int currentSurfaceId = 0;
-
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            if (visited[t])
-                continue;
-
-            std::vector<uint32_t> queue;
-            queue.push_back(static_cast<uint32_t>(t));
-            visited[t] = true;
-            tris[t].surfaceId = currentSurfaceId;
-
-            size_t head = 0;
-            while (head < queue.size())
-            {
-                uint32_t curr = queue[head++];
-                const auto& curNorm = tris[curr].normal;
-
-                for (uint32_t nbr : triNeighbors[curr])
-                {
-                    if (!visited[nbr])
-                    {
-                        if (curNorm.dot(tris[nbr].normal) > 0.82f)
-                        {
-                            visited[nbr] = true;
-                            tris[nbr].surfaceId = currentSurfaceId;
-                            queue.push_back(nbr);
-                        }
-                    }
-                }
-            }
-            currentSurfaceId++;
-        }
-
-        // 3. Compute smooth vertex normals with crease splitting (crease angle <= 45 deg, dot >
-        // 0.707)
-        std::vector<std::vector<uint32_t>> vertToTris(numVerts);
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            vertToTris[tris[t].v[0]].push_back(static_cast<uint32_t>(t));
-            vertToTris[tris[t].v[1]].push_back(static_cast<uint32_t>(t));
-            vertToTris[tris[t].v[2]].push_back(static_cast<uint32_t>(t));
-        }
-
-        // 4. Assemble vertices and indices, welding identical (pos, norm, color, surfaceId)
-        std::map<std::tuple<int64_t, int64_t, int64_t, int, int, int, int>, uint32_t> weldMap;
-        vertices.reserve(numTris * 3);
-        indices.reserve(numTris * 3);
-
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            for (int k = 0; k < 3; ++k)
-            {
-                uint32_t vIdx = tris[t].v[k];
-                float px = gl.vertProperties[vIdx * numProp + 0];
-                float py = gl.vertProperties[vIdx * numProp + 1];
-                float pz = gl.vertProperties[vIdx * numProp + 2];
-
-                // Average face normals of incident triangles with normal dot > 0.707
-                utils::math::Vec3f avgNorm{0.0f, 0.0f, 0.0f};
-                for (uint32_t otherTri : vertToTris[vIdx])
-                {
-                    if (tris[t].normal.dot(tris[otherTri].normal) > 0.707f)
-                    {
-                        avgNorm = avgNorm + tris[otherTri].normal;
-                    }
-                }
-
-                float len = avgNorm.length();
-                utils::math::Vec3f cornerNorm =
-                    (len > 1e-4f) ? (avgNorm * (1.0f / len)) : tris[t].normal;
-                if (cornerNorm.lengthSquared() < 0.5f)
-                {
-                    cornerNorm = {0.0f, 1.0f, 0.0f};
-                }
-
-                int64_t qx = static_cast<int64_t>(std::round(px * 10000.0f));
-                int64_t qy = static_cast<int64_t>(std::round(py * 10000.0f));
-                int64_t qz = static_cast<int64_t>(std::round(pz * 10000.0f));
-                int qnx = static_cast<int>(std::round(cornerNorm.x * 1000.0f));
-                int qny = static_cast<int>(std::round(cornerNorm.y * 1000.0f));
-                int qnz = static_cast<int>(std::round(cornerNorm.z * 1000.0f));
-                int sid = tris[t].surfaceId;
-
-                auto key = std::make_tuple(qx, qy, qz, qnx, qny, qnz, sid);
-                auto it = weldMap.find(key);
-                if (it == weldMap.end())
-                {
-                    uint32_t newIdx = static_cast<uint32_t>(vertices.size());
-                    weldMap[key] = newIdx;
-                    indices.push_back(newIdx);
-
-                    rendering::Vertex v{};
-                    v.position[0] = px;
-                    v.position[1] = py;
-                    v.position[2] = pz;
-                    v.normal[0] = cornerNorm.x;
-                    v.normal[1] = cornerNorm.y;
-                    v.normal[2] = cornerNorm.z;
-                    v.color[0] = col[0];
-                    v.color[1] = col[1];
-                    v.color[2] = col[2];
-                    v.pbr[0] = 0.35f;
-                    v.pbr[1] = 0.35f;
-                    v.pbr[2] = static_cast<float>(sid);
-                    vertices.push_back(v);
-                }
-                else
-                {
-                    indices.push_back(it->second);
-                }
-            }
-        }
-
-        return {std::move(vertices), std::move(indices)};
+        const ops::DrawMesh mesh = ops::drawMesh(m);
+        return {verticesOf(mesh, col), mesh.indices};
     }
 
-    // Automatically cluster triangles into logical surfaces based on face normal similarity
-    static void assignSurfaceClusters(std::vector<rendering::Vertex>& vertices,
-                                      const std::vector<uint32_t>& indices)
+    static std::vector<rendering::Vertex> verticesOf(const ops::DrawMesh& mesh,
+                                                     const float color[3])
     {
-        if (indices.size() < 3 || vertices.empty())
-            return;
-
-        size_t numTris = indices.size() / 3;
-        struct Tri
+        std::vector<rendering::Vertex> vertices(mesh.surface.size());
+        for (size_t i = 0; i < vertices.size(); ++i)
         {
-            uint32_t v[3];
-            utils::math::Vec3f normal;
-            int surfaceId{0};
-        };
-
-        std::vector<Tri> tris(numTris);
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            uint32_t i0 = indices[t * 3 + 0];
-            uint32_t i1 = indices[t * 3 + 1];
-            uint32_t i2 = indices[t * 3 + 2];
-            tris[t].v[0] = i0;
-            tris[t].v[1] = i1;
-            tris[t].v[2] = i2;
-
-            if (i0 < vertices.size() && i1 < vertices.size() && i2 < vertices.size())
-            {
-                utils::math::Vec3f p0{vertices[i0].position[0], vertices[i0].position[1],
-                                      vertices[i0].position[2]};
-                utils::math::Vec3f p1{vertices[i1].position[0], vertices[i1].position[1],
-                                      vertices[i1].position[2]};
-                utils::math::Vec3f p2{vertices[i2].position[0], vertices[i2].position[1],
-                                      vertices[i2].position[2]};
-                utils::math::Vec3f fn = (p1 - p0).cross(p2 - p0);
-                float len = fn.length();
-                tris[t].normal =
-                    (len > 1e-7f) ? (fn * (1.0f / len)) : utils::math::Vec3f{0.0f, 1.0f, 0.0f};
-            }
-            else
-            {
-                tris[t].normal = {0.0f, 1.0f, 0.0f};
-            }
+            rendering::Vertex& v = vertices[i];
+            std::copy_n(&mesh.positions[i * 3], 3, v.position);
+            std::copy_n(&mesh.normals[i * 3], 3, v.normal);
+            std::copy_n(color, 3, v.color);
+            v.pbr[2] = static_cast<float>(mesh.surface[i]);
         }
-
-        std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> edgeToTris;
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            for (int e = 0; e < 3; ++e)
-            {
-                uint32_t a = tris[t].v[e];
-                uint32_t b = tris[t].v[(e + 1) % 3];
-                if (a > b)
-                    std::swap(a, b);
-                edgeToTris[{a, b}].push_back(static_cast<uint32_t>(t));
-            }
-        }
-
-        std::vector<std::vector<uint32_t>> triNeighbors(numTris);
-        for (const auto& pair : edgeToTris)
-        {
-            const auto& list = pair.second;
-            for (size_t i = 0; i < list.size(); ++i)
-            {
-                for (size_t j = i + 1; j < list.size(); ++j)
-                {
-                    triNeighbors[list[i]].push_back(list[j]);
-                    triNeighbors[list[j]].push_back(list[i]);
-                }
-            }
-        }
-
-        std::vector<bool> visited(numTris, false);
-        int currentSurfaceId = 0;
-
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            if (visited[t])
-                continue;
-
-            std::vector<uint32_t> queue;
-            queue.push_back(static_cast<uint32_t>(t));
-            visited[t] = true;
-            tris[t].surfaceId = currentSurfaceId;
-
-            size_t head = 0;
-            while (head < queue.size())
-            {
-                uint32_t curr = queue[head++];
-                const auto& curNorm = tris[curr].normal;
-
-                for (uint32_t nbr : triNeighbors[curr])
-                {
-                    if (!visited[nbr])
-                    {
-                        if (curNorm.dot(tris[nbr].normal) > 0.82f)
-                        {
-                            visited[nbr] = true;
-                            tris[nbr].surfaceId = currentSurfaceId;
-                            queue.push_back(nbr);
-                        }
-                    }
-                }
-            }
-            currentSurfaceId++;
-        }
-
-        for (size_t t = 0; t < numTris; ++t)
-        {
-            float sid = static_cast<float>(tris[t].surfaceId);
-            for (int k = 0; k < 3; ++k)
-            {
-                uint32_t vi = tris[t].v[k];
-                if (vi < vertices.size())
-                {
-                    vertices[vi].pbr[2] = sid;
-                }
-            }
-        }
+        return vertices;
     }
 
     // 4. CSG Difference / Subtract (Drilled Mechanical Bracket: Box minus cylindrical bore)
@@ -1434,20 +1112,25 @@ class Primitives
                 }
 
                 const float* bandColor = ((i % 2) == 0) ? copperColor : blueColor;
+                const float sid = static_cast<float>(i % 2);  // the ends are surfaces 2 and 3
 
                 uint32_t wBase = static_cast<uint32_t>(vertices.size());
                 vertices.push_back({{p00.x, p00.y, p00.z},
                                     {nx, ny, nz},
-                                    {bandColor[0], bandColor[1], bandColor[2]}});
+                                    {bandColor[0], bandColor[1], bandColor[2]},
+                                    {0.35f, 0.35f, sid}});
                 vertices.push_back({{p10.x, p10.y, p10.z},
                                     {nx, ny, nz},
-                                    {bandColor[0], bandColor[1], bandColor[2]}});
+                                    {bandColor[0], bandColor[1], bandColor[2]},
+                                    {0.35f, 0.35f, sid}});
                 vertices.push_back({{p11.x, p11.y, p11.z},
                                     {nx, ny, nz},
-                                    {bandColor[0], bandColor[1], bandColor[2]}});
+                                    {bandColor[0], bandColor[1], bandColor[2]},
+                                    {0.35f, 0.35f, sid}});
                 vertices.push_back({{p01.x, p01.y, p01.z},
                                     {nx, ny, nz},
-                                    {bandColor[0], bandColor[1], bandColor[2]}});
+                                    {bandColor[0], bandColor[1], bandColor[2]},
+                                    {0.35f, 0.35f, sid}});
 
                 indices.push_back(wBase + 0);
                 indices.push_back(wBase + 3);
@@ -1468,7 +1151,8 @@ class Primitives
             {
                 vertices.push_back({{r[i], h[i], 0.0f},
                                     {0.0f, 0.0f, -1.0f},
-                                    {goldColor[0], goldColor[1], goldColor[2]}});
+                                    {goldColor[0], goldColor[1], goldColor[2]},
+                                    {0.35f, 0.35f, 2.0f}});
             }
             for (const auto& tri : capTriangles)
             {
@@ -1487,7 +1171,8 @@ class Primitives
             {
                 vertices.push_back({{r[i] * cosEnd, h[i], r[i] * sinEnd},
                                     {nEnd[0], nEnd[1], nEnd[2]},
-                                    {goldColor[0], goldColor[1], goldColor[2]}});
+                                    {goldColor[0], goldColor[1], goldColor[2]},
+                                    {0.35f, 0.35f, 3.0f}});
             }
             for (const auto& tri : capTriangles)
             {
@@ -1550,59 +1235,6 @@ class Primitives
         }
 
         return {std::move(vertices), std::move(indices)};
-    }
-
-    // 11. Feature Edge Wireframe Lines (LINE_LIST, normal={0,0,0} for unlit crisp rendering)
-    static std::vector<rendering::Vertex> createWireframeLines(
-        const std::vector<rendering::Vertex>& verts, const std::vector<uint32_t>& indices,
-        const float color[3] = nullptr)
-    {
-        std::vector<rendering::Vertex> lines;
-        if (indices.size() < 3)
-            return lines;
-
-        const float defaultColor[3] = {0.95f, 0.95f, 0.95f};  // Crisp high-contrast line
-        const float* lineColor = color ? color : defaultColor;
-
-        std::map<std::pair<uint32_t, uint32_t>, bool> uniqueEdges;
-
-        for (size_t i = 0; i + 2 < indices.size(); i += 3)
-        {
-            uint32_t i0 = indices[i];
-            uint32_t i1 = indices[i + 1];
-            uint32_t i2 = indices[i + 2];
-
-            auto addEdge = [&](uint32_t a, uint32_t b)
-            {
-                if (a > b)
-                    std::swap(a, b);
-                uniqueEdges[{a, b}] = true;
-            };
-
-            addEdge(i0, i1);
-            addEdge(i1, i2);
-            addEdge(i2, i0);
-        }
-
-        for (const auto& edgePair : uniqueEdges)
-        {
-            uint32_t a = edgePair.first.first;
-            uint32_t b = edgePair.first.second;
-            if (a < verts.size() && b < verts.size())
-            {
-                rendering::Vertex va = verts[a];
-                rendering::Vertex vb = verts[b];
-                va.normal[0] = va.normal[1] = va.normal[2] = 0.0f;
-                vb.normal[0] = vb.normal[1] = vb.normal[2] = 0.0f;
-                va.color[0] = vb.color[0] = lineColor[0];
-                va.color[1] = vb.color[1] = lineColor[1];
-                va.color[2] = vb.color[2] = lineColor[2];
-                lines.push_back(va);
-                lines.push_back(vb);
-            }
-        }
-
-        return lines;
     }
 
     // 12. Architectural BIM: Wall Segment

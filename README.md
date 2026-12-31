@@ -18,9 +18,9 @@ The entire engineering toolchain is self-hosting: development builds are configu
 
 ## Download
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-v1.3.1%20(ARM64)-brightgreen?style=for-the-badge&logo=android)](https://github.com/babaolu/MobileCAD/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v1.4.0%20(ARM64)-brightgreen?style=for-the-badge&logo=android)](https://github.com/babaolu/MobileCAD/releases/latest)
 
-This page describes version 1.3.1. It needs **Android 14 or newer** on a 64-bit ARM phone or tablet with Vulkan.
+This page describes version 1.4.0. It needs **Android 14 or newer** on a 64-bit ARM phone or tablet with Vulkan.
 
 - **Release page**: [github.com/babaolu/MobileCAD/releases/latest](https://github.com/babaolu/MobileCAD/releases/latest)
 - **APK**: [`MobileCAD-arm64-v8a.apk`](https://github.com/babaolu/MobileCAD/releases/latest/download/MobileCAD-arm64-v8a.apk), with its SHA-256 in `MobileCAD-arm64-v8a.apk.sha256`
@@ -30,12 +30,27 @@ This page describes version 1.3.1. It needs **Android 14 or newer** on a 64-bit 
 Versions up to 1.2.0 weren't signed with the permanent release key, so Android can't update them to this one. **You must uninstall the old version first, and uninstalling deletes everything saved inside the app.**
 
 1. In the old version, save your project as `.mcad` or `.mcadx`, and check in a file manager that the file is in **Download**.
-2. Uninstall the old version, then install 1.3.1.
+2. Uninstall the old version, then install 1.4.0.
 3. In the File tab, tap **Open file...** and choose your project from Download.
 
 Android doesn't let the new installation replace files the old one made. When you save, MobileCAD puts a new file beside the old one, such as `house_2.mcad`, and tells you its name.
 
 From 1.3.0 on, every release is signed with the same key and installs as a normal update.
+
+---
+
+## What you can build
+
+MobileCAD is for building anything, from a 1 cm bolt to a 100 m city block. It has a few general tools that combine:
+
+| Where | Tools |
+|:---|:---|
+| **Add > Shapes, Building** | Box, cylinder (or any prism from 3 sides), sphere; walls, doors, windows, stairs and roofs |
+| **Add > Sketch** | Draw or type an outline, then **Extrude** (with twist and taper), **Revolve**, **Sweep** along a path or helix, or **Loft** between two outlines. All stay editable. |
+| **Edit > Tools** | **Pattern** (line, grid, circle), **Mirror**, **Hollow** and **Slice**, each with a preview |
+| **Parts** | **Subtract** and **Union** |
+
+Lengths are in metres, from 0.01 to 50. STL and OBJ files open at their true size. For example, a helical gear is a twisted tooth, repeated in a circle, on a cylinder with holes subtracted.
 
 ---
 
@@ -151,13 +166,14 @@ MobileCAD/
 │   │   ├── CADApp.h                 # Main application controller & touch dispatcher
 │   │   └── CADApp.cpp               # Vulkan swapchain, render pass, and frame orchestrator
 │   ├── geometry/
-│   │   └── Primitives.h             # 3D CAD Primitives, CSG, Splines, Wireframes, Revolve
+│   │   ├── ModelOps.{h,cpp}         # Extrude, sweep, loft, pattern, mirror, hollow, slice (runs on a laptop too)
+│   │   └── Primitives.h             # 3D CAD Primitives, Splines, Bevels, Revolve
 │   ├── io/
 │   │   ├── StepExporter.h           # ISO 10303-21 STEP AP214 B-Rep solid/surface exporter
 │   │   ├── ArchFormat.h             # .mcadx Super-Format container & AutoCAD .dxf dual exporter
 │   │   ├── MeshImporter.h           # Watertight Binary/ASCII STL & Wavefront OBJ importer
 │   │   ├── MeshExporter.h           # Binary STL and multi-part Wavefront OBJ exporter
-│   │   └── SceneSerializer.h        # Binary .mcad workspace serializer (v2 with PBR materials)
+│   │   └── SceneSerializer.h        # Binary .mcad workspace serializer (v5)
 │   ├── rendering/
 │   │   ├── Camera.h                 # Spherical Arcball camera (orbit, pan, zoom)
 │   │   ├── MeshBuffer.{h,cpp}       # Vulkan GPU vertex and index buffer abstraction
@@ -299,6 +315,8 @@ MobileCAD: onWindowResized: rebuild complete swap=1080x2316
 - [x] **Phase 23 — Architectural BIM Studio, ISO STEP Exporter, & .mcadx / .dxf Formats**: Parametric BIM primitives, continuous wall drawing, 2D Blueprint Plan View, native ISO 10303-21 STEP AP214 exporter, AutoCAD DXF dual exporter, and `.mcadx` Super-Format container with CRC32.
 - [x] **Phase 24 — v1.2.0 Release Packaging & Documentation**: Version bump to `v1.2.0`, comprehensive documentation, and signed release APK publishing.
 - [x] **Phase 25 — v1.3.0**: New touch interface, Fit, safe file handling, separate development app, and releases built and signed on GitHub with one permanent key.
+
+- [x] **Phase 26 — v1.4.0 General tools**: Twist, taper, sweep and loft; pattern, mirror, hollow and slice; a worker thread with Cancel; sizes from 1 cm to 50 m; import at true size; laptop tests in `tests/`.
 
 ---
 

@@ -16,15 +16,61 @@ namespace app
 using utils::math::Vec3f;
 
 // The 8 corners of the part's box in the world. Bit 0 of the index is x, bit 1 is y, bit 2 is z.
-static void appendCorners(const SceneObject& obj, std::vector<Vec3f>& out)
+static void appendCorners(const SceneObject& obj, const utils::math::Mat4f& model,
+                          std::vector<Vec3f>& out)
 {
     if (obj.cpuVertices.empty())
         return;
-    const auto model = obj.getModelMatrix();
     for (int i = 0; i < 8; ++i)
         out.push_back(model * Vec3f((i & 1) ? obj.aabbMax.x : obj.aabbMin.x,
                                     (i & 2) ? obj.aabbMax.y : obj.aabbMin.y,
                                     (i & 4) ? obj.aabbMax.z : obj.aabbMin.z));
+}
+
+// Where Pattern and Mirror would put the copies: Fit shows these too
+void CADApp::appendPreviewCorners(std::vector<Vec3f>& out)
+{
+    if (!toolPreviewVisible() || m_tools.tool > 1)
+        return;
+    const SceneObject& part = m_objects[static_cast<size_t>(m_selectedIndex)];
+    for (const auto& place : toolPreview().places)
+        appendCorners(part, place, out);
+}
+
+// After an edit of the selected part's size, position, rotation or scale: shows the part again if
+// the edit moved it out of the view
+void CADApp::watchEditedPart(const ShellLayout& l)
+{
+    if (ImGui::IsAnyItemActive() || m_selectedIndex < 0 ||
+        m_selectedIndex >= static_cast<int>(m_objects.size()))
+        return;
+    const size_t index = static_cast<size_t>(m_selectedIndex);
+    const SceneObject& part = m_objects[index];
+    std::vector<Vec3f> corners;
+    appendCorners(part, utils::math::Mat4f::identity(), corners);
+    if (m_partWatch.changedOutOfView(part.name, corners, part.getModelMatrix(),
+                                     [&](const std::vector<Vec3f>& points)
+                                     { return boxesFullyVisible(l, points); }) &&
+        m_sheet == SheetState::Half && m_tab == UiTab::Edit)
+    {
+        LOGI("fit: %s left the view", part.name.c_str());
+        requestFitIfHidden(index);
+    }
+}
+
+// The same for the copies that Pattern or Mirror would make: changing a number may move the view,
+// opening the page or moving the camera never does
+void CADApp::watchToolPreview(const ShellLayout& l)
+{
+    if (ImGui::IsAnyItemActive())
+        return;
+    std::vector<Vec3f> corners;
+    appendPreviewCorners(corners);
+    const std::string tool = corners.empty() ? "" : "tool " + std::to_string(m_tools.tool);
+    if (m_previewWatch.changedOutOfView(tool, corners, utils::math::Mat4f::identity(),
+                                        [&](const std::vector<Vec3f>& points)
+                                        { return boxesFullyVisible(l, points); }))
+        requestFitIfHidden(static_cast<size_t>(m_selectedIndex));
 }
 
 void CADApp::requestView(ViewDirection direction)
@@ -64,11 +110,13 @@ rendering::Camera CADApp::settledCamera() const
 
 void CADApp::updateCamera(const ShellLayout& l)
 {
+    watchEditedPart(l);
+    watchToolPreview(l);
     if (m_fitRequest != FitRequest::None && m_fitDelay-- <= 0)
     {
         const bool always = m_fitRequest == FitRequest::Always;
         m_fitRequest = FitRequest::None;
-        if (always || !partsFullyVisible(l, m_fitFirstPart))
+        if (always || !partsFullyVisible(l, m_fitFirstPart) || sceneLooksTiny())
             startFit(l);
     }
     if (!m_cameraMoveTo)
@@ -116,7 +164,8 @@ void CADApp::startFit(const ShellLayout& l)
 
     std::vector<Vec3f> points;
     for (const auto& obj : m_objects)
-        appendCorners(obj, points);
+        appendCorners(obj, obj.getModelMatrix(), points);
+    appendPreviewCorners(points);
     if (m_mode == ToolMode::Sketch)
         points.insert(points.end(), m_sketchPoints.begin(), m_sketchPoints.end());
 
@@ -167,9 +216,35 @@ void CADApp::startFit(const ShellLayout& l)
     m_cameraMoveTime = 0.0f;
 }
 
-// Whether the parts from `first` on are inside the free area and not behind the compass or the view
+// Whether all parts together are only a speck, as after a city was replaced by a mug
+bool CADApp::sceneLooksTiny()
+{
+    std::vector<Vec3f> points;
+    for (const auto& obj : m_objects)
+        appendCorners(obj, obj.getModelMatrix(), points);
+    appendPreviewCorners(points);
+    if (points.empty())
+        return false;
+    const rendering::Camera camera = settledCamera();
+    float farthest = 0.0f;
+    for (const Vec3f& p : points)
+        farthest = std::max(farthest, (p - points[0]).length());
+    return farthest < camera.m_distance * 0.1f;
+}
+
+// Whether the parts from `first` on, and a tool's preview, are fully visible
+bool CADApp::partsFullyVisible(const ShellLayout& l, size_t first)
+{
+    std::vector<Vec3f> all;  // 8 corners per box
+    for (size_t i = first; i < m_objects.size(); ++i)
+        appendCorners(m_objects[i], m_objects[i].getModelMatrix(), all);
+    appendPreviewCorners(all);
+    return boxesFullyVisible(l, all);
+}
+
+// Whether boxes of 8 corners each are inside the free area and not behind the compass or the view
 // buttons, once everything has stopped moving
-bool CADApp::partsFullyVisible(const ShellLayout& l, size_t first) const
+bool CADApp::boxesFullyVisible(const ShellLayout& l, const std::vector<Vec3f>& all) const
 {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     if (screen.x <= 0.0f || screen.y <= 0.0f)
@@ -179,11 +254,10 @@ bool CADApp::partsFullyVisible(const ShellLayout& l, size_t first) const
     const auto vp = settledCamera().getScreenMatrix(screen.x / screen.y, shift / screen.y);
     const ViewButtons buttons = viewButtons(l, bottom);
 
-    for (size_t i = first; i < m_objects.size(); ++i)
+    for (size_t box = 0; box + 8 <= all.size(); box += 8)
     {
-        std::vector<Vec3f> corners;
-        appendCorners(m_objects[i], corners);
-        for (size_t a = 0; a < corners.size(); ++a)
+        const Vec3f* corners = &all[box];
+        for (size_t a = 0; a < 8; ++a)
         {
             for (size_t bit = 1; bit < 8; bit <<= 1)
             {
@@ -196,7 +270,7 @@ bool CADApp::partsFullyVisible(const ShellLayout& l, size_t first) const
                     const Vec3f p = corners[a] + (corners[a | bit] - corners[a]) *
                                                      (static_cast<float>(s) / kSteps);
                     const float w = vp(3, 0) * p.x + vp(3, 1) * p.y + vp(3, 2) * p.z + vp(3, 3);
-                    if (w <= m_camera.m_zNear)
+                    if (w <= settledCamera().nearPlane())
                         return false;
                     const Vec3f ndc = vp * p;
                     const float x = (ndc.x + 1.0f) * 0.5f * screen.x;
