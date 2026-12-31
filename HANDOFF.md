@@ -15,8 +15,12 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-31 (Africa/Lagos)._
 
-**Version 1.4.0 "General tools" is published** (tag `v1.4.0`, version code 6). No task is in progress; the next one on
-the roadmap is 1.5.0 Build scripts. The laptop tests pass.
+**Version 1.4.0 "General tools" is published** (tag `v1.4.0`, version code 6). The laptop tests pass.
+
+**In progress on branch `guide`: the illustrated beginner's guide** (`docs/guide`, plus "Open the guide" in Help, which
+ships with the next release). Lessons 1 and 2 are written and were followed on the phone. The owner now tries them;
+lessons 3 to 8 (vase, bolt, fan, gear, house, city block) follow when they say "continue". Don't merge or release
+before the owner says so. After that, the roadmap continues with 1.5.0 Build scripts.
 
 On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping, and saving,
 undo, redo and reopening gave identical files. Cancel, BACK and Home during "Working...", all the new tools, importing,
@@ -45,6 +49,13 @@ inside a general one.
 
 - **1.5.0 Build scripts:** a readable list of steps with named values, played on screen step by step, each a normal
   undoable action. An agent can build a large model live, and changing one value rebuilds it.
+  - **The lessons in `docs/guide` become build scripts**, played inside the app. So each numbered step is one action on
+    one control with one value, and starts with one of these forms (more text may follow the first sentence):
+    `Tap **X**` (+ "in the bottom bar", "in the top bar", "beside the compass", "beside **Part_1**"),
+    `Tap the number beside **X**`, `Tap the box beside **Part_1**`, `Set **X** to **0.1**`,
+    `Under **Position**, set **X** to **0.1**`, `In **X**, choose **Y**`, `Turn on **X**`, `Type **x**`,
+    `Tap an empty place in the view`. A step whose control is out of view begins with "Scroll down". Steps are numbered through the whole lesson. Keep new lessons and changes to these forms; test a lesson by
+    doing exactly what the text says from a new scene.
 - **1.6.0 Free surfaces.**
   - Organic: smooth union, bend, and surface textures, with brain-like folds as one texture.
   - Terrain: from elevation files or greyscale height pictures; raise, lower, flatten and smooth by finger; colour by

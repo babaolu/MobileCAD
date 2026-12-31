@@ -14,6 +14,8 @@ A high-performance, native Android 3D CAD application built from the ground up i
 
 The entire engineering toolchain is self-hosting: development builds are configured, compiled, packaged, aligned, signed, and deployed **on-device** inside native Termux on a Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 / Adreno 740 GPU), with releases built and signed by GitHub Actions.
 
+**New to CAD? Start with the [beginner's guide](docs/guide/README.md):** illustrated lessons, from an empty scene to a finished object.
+
 ---
 
 ## Download
