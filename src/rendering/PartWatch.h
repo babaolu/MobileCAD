@@ -14,8 +14,8 @@ namespace rendering
 
 // Notices when an edit itself moves the watched part out of the view. The camera is never a reason:
 // after zooming in or turning, nothing happens until the part's own size, position, rotation or
-// scale changes, and not even then if the part was already partly outside, as in a close look at a
-// detail.
+// scale changes. If the part was already partly outside, as in a close look at a detail, small
+// steps keep the view and only a clear change of size or place counts.
 class PartWatch
 {
    public:
@@ -36,7 +36,8 @@ class PartWatch
             matrix[i] = place(i / 4, i % 4);
 
         const bool changed = part == m_part && (corners != m_corners || matrix != m_matrix);
-        const bool leaves = changed && visible(m_world) && !visible(world);
+        const bool leaves =
+            changed && !visible(world) && (clearChange(m_world, world) || visible(m_world));
         m_part = part;
         m_corners = corners;
         m_matrix = matrix;
@@ -45,6 +46,18 @@ class PartWatch
     }
 
    private:
+    // Whether a corner moved by more than a quarter of the box's diagonal
+    static bool clearChange(const Points& before, const Points& after)
+    {
+        if (before.empty() || before.size() != after.size())
+            return false;
+        const float limit = (before.back() - before.front()).length() * 0.25f;
+        for (size_t i = 0; i < before.size(); ++i)
+            if ((after[i] - before[i]).length() > limit)
+                return true;
+        return false;
+    }
+
     std::string m_part;
     Points m_corners;
     Points m_world;

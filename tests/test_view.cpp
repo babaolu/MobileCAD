@@ -103,6 +103,14 @@ int main()
         s.moves();
         s.size = box(1.65f, 1.2f, 1.6f);
         check(!s.moves(), "an edit during a close look keeps the close look");
+        s.place = Mat4f::translation({0.1f, 0.0f, 0.0f});
+        check(!s.moves(), "a small move during a close look keeps the close look");
+        s.size = box(1.65f, 15.0f, 1.6f);
+        check(s.moves(), "a part that was partly covered and grows a lot is shown");
+        s.place = Mat4f::translation({30.0f, 0.0f, 0.0f});
+        check(s.moves(), "a part that was partly covered and moves far is shown");
+        s.camera.m_distance *= 0.5f;
+        check(!s.moves(), "zooming in after a large edit moves nothing back");
         s.size = box(8.0f, 8.0f, 8.0f);
         check(!s.moves("Part_2"), "choosing another part moves nothing");
     }
