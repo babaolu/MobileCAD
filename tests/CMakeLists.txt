@@ -47,3 +47,8 @@ add_executable(test_objects test_objects.cpp)
 target_link_libraries(test_objects PRIVATE parts)
 target_compile_options(test_objects PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME objects COMMAND test_objects)
+
+add_executable(test_view test_view.cpp)
+target_include_directories(test_view PRIVATE ../src)
+target_compile_options(test_view PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME view COMMAND test_view)

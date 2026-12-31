@@ -20,6 +20,7 @@
 #include "io/StepExporter.h"
 #include "rendering/Camera.h"
 #include "rendering/MeshBuffer.h"
+#include "rendering/PartWatch.h"
 #include "rendering/Pipeline.h"
 #include "rendering/Swapchain.h"
 #include "rendering/VulkanContext.h"
@@ -259,16 +260,14 @@ class CADApp
     // Fit all parts, but only if one of those from `firstPart` on isn't fully visible
     void requestFitIfHidden(size_t firstPart);
     void appendPreviewCorners(std::vector<utils::math::Vec3f>& out);
-    void watchEditedPart();
     bool sceneLooksTiny();
     void stopCameraMove();
     rendering::Camera settledCamera() const;  // where the current move ends
     FitRequest m_fitRequest{FitRequest::None};
     ViewDirection m_fitDirection{ViewDirection::Current};
     size_t m_fitFirstPart{0};
-    std::vector<float> m_watchedSettings;  // of the tool's preview (watchEditedPart)
-    std::string m_watchedPart;
-    float m_watchedSize{0.0f};
+    rendering::PartWatch m_partWatch;
+    rendering::PartWatch m_previewWatch;
     int m_fitDelay{0};
     rendering::Camera m_cameraMoveFrom;
     std::optional<rendering::Camera> m_cameraMoveTo;
@@ -570,7 +569,10 @@ class CADApp
     float settledCoveredHeight(const ShellLayout& l) const;
     void updateCamera(const ShellLayout& l);
     void startFit(const ShellLayout& l);
+    void watchEditedPart(const ShellLayout& l);
+    void watchToolPreview(const ShellLayout& l);
     bool partsFullyVisible(const ShellLayout& l, size_t first);
+    bool boxesFullyVisible(const ShellLayout& l, const std::vector<utils::math::Vec3f>& all) const;
     // Place of the compass and the view buttons in the area that ends at `bottom`
     struct ViewButtons
     {
