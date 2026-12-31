@@ -20,8 +20,9 @@ laptop tests pass. On the phone, the gear, fan, bolt, spring, mug, vase and city
 undo, redo and reopening gave identical files. Cancel, BACK and Home during "Working...", all the new tools, importing,
 the largest UI size, a 1 cm part beside a 50 m plate, the 184,452-triangle scene (120 fps) and .mcadx were checked too.
 The view moves by itself only when an edit takes the part out of it (`rendering/PartWatch.h`), never because the camera
-moved. Not checked on the phone: importing through "Open file...", a real pinch (adb can't make one) and the Termux
-build. Nothing is merged
+moved. Importing an STL (mm) and an OBJ ("Centre it" off) through "Open file..." works. Hollow takes parts of up to 3,500
+triangles, about 10 s for the slowest, and Cancel stops it within 0.3 s. Not checked on the phone: a real pinch (adb
+can't make one) and the Termux build. Nothing is merged
 or released: the owner says "merge", and later "release 1.4.0". The latest published version is 1.3.1 (tag `v1.3.1`).
 
 - After "merge": merge into main with `--no-ff`, push, delete the branch, run the `Release` workflow with an empty

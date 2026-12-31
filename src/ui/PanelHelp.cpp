@@ -139,7 +139,8 @@ const HelpTopic kTopics[] = {
        "Join both halves makes one part of them."},
       {"Hollow",
        "Leaves a wall of the thickness you set. Open the top, the bottom or both for a cup or a "
-       "pipe. Do this before adding small details: it is slow for parts with many triangles."},
+       "pipe. Do this before adding small details: parts with many triangles take up to about 10 "
+       "seconds, and those with more than 3,500 can't be hollowed."},
       {"Slice",
        "Cuts the part along a flat plane. Keep one side, the other, or both as two parts."},
       {"Afterwards",

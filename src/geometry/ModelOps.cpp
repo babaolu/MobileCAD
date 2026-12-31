@@ -1239,11 +1239,12 @@ Result mirror(const Solid& solid, int axis, double position, bool join, const Co
     return finish(image, ctx, "The part is empty.");
 }
 
-// The laptop needs 4.4 s for 3,000 triangles, and the phone was as fast there for 256 (0.9 s) and
-// 1,100 (1.5 s), so the largest allowed part should take about 6 s
+// So that the slowest parts take about 10 s on the phone (Galaxy S23 Ultra). Deeply fluted, twisted
+// parts are the slowest for their size: 2,684 triangles took 7.2 s, 3,452 took 9.5 s (10.7 s with a
+// 1 cm wall) and 3,964 took 10.6 s. Cancel stopped each within 0.3 s.
 size_t hollowLimit()
 {
-    return 4000;
+    return 3500;
 }
 
 Result hollow(const Solid& part, double thickness, OpenSide open, const Context& ctx)
