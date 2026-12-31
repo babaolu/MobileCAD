@@ -19,6 +19,7 @@
 #include "platform/AndroidInsets.h"
 #include "platform/FilePicker.h"
 #include "platform/TouchRouter.h"
+#include "platform/WebPage.h"
 #include "rendering/Pipeline.h"
 
 #define LOG_TAG "MobileCAD"
@@ -133,6 +134,8 @@ static void handleCmd(android_app* app, int32_t cmd)
                                    clearSession ? ExitMode::ClearSession : ExitMode::KeepSession);
                 });
             g_cadApp->setOpenFileCallback([app]() { platform::openFilePicker(app); });
+            g_cadApp->setOpenWebPageCallback([app](const char* url)
+                                             { return platform::openWebPage(app, url); });
             if (app->activity && app->activity->internalDataPath)
             {
                 std::string stlPath =

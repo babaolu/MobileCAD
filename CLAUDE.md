@@ -40,6 +40,7 @@ MobileCAD/
 │   ├── platform/
 │   │   ├── AndroidInsets.h/cpp # System-bar + cutout insets via JNI
 │   │   ├── FilePicker.h/cpp   # "Open file...": Android document picker via MainActivity
+│   │   ├── WebPage.h/cpp      # "Open the guide": the phone's browser via MainActivity
 │   │   └── TouchRouter.h/cpp  # Per-gesture touch ownership (menu vs canvas)
 │   ├── app/
 │   │   ├── CADApp.h           # Main application class orchestrator

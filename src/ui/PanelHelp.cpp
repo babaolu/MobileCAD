@@ -196,6 +196,9 @@ const HelpTopic kTopics[] = {
 
 constexpr int kTopicCount = IM_ARRAYSIZE(kTopics);
 
+constexpr const char* kGuideUrl =
+    "https://github.com/babaolu/MobileCAD/blob/main/docs/guide/README.md";
+
 }  // namespace
 
 // Fills the safe area. The header with Close stays in place while the text scrolls.
@@ -238,6 +241,14 @@ void CADApp::renderHelpWindow()
 
 void CADApp::renderHelpText()
 {
+    if (accentButton("Open the guide", ImVec2(-1.0f, touchTarget())) &&
+        !(m_openWebPageCallback && m_openWebPageCallback(kGuideUrl)))
+        showToast("No browser on this phone can open the guide.", true);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::kMutedText);
+    ImGui::TextWrapped(
+        "Lessons with pictures, from an empty scene to a finished object. Opens in your browser.");
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
     wrapCheckbox("Show all topics", &m_helpExpandAll);
     m_helpTab = std::clamp(m_helpTab, 0, kTopicCount - 1);
     if (!m_helpExpandAll)

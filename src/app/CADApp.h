@@ -72,6 +72,11 @@ class CADApp
     void refreshDiscoveredFiles();
     // "Open file..." shows the system picker; its result comes back later through openPickedFile()
     void setOpenFileCallback(std::function<void()> cb) { m_openFileCallback = std::move(cb); }
+    // Opens an address in the browser; returns false if that isn't possible
+    void setOpenWebPageCallback(std::function<bool(const char*)> cb)
+    {
+        m_openWebPageCallback = std::move(cb);
+    }
     // path is a temporary copy, deleted once it has been loaded or declined
     void openPickedFile(const std::string& path, const std::string& displayName,
                         const std::string& error);
@@ -383,6 +388,7 @@ class CADApp
     // Lifecycle exit callback
     std::function<void(bool clearSession)> m_exitCallback;
     std::function<void()> m_openFileCallback;
+    std::function<bool(const char*)> m_openWebPageCallback;
 
     // Shell state (ui/Shell.cpp)
     ToolMode m_mode{ToolMode::Select};

@@ -100,6 +100,7 @@ set(SOURCES
     ../src/main.cpp
     ../src/platform/AndroidInsets.cpp
     ../src/platform/FilePicker.cpp
+    ../src/platform/WebPage.cpp
     ../src/platform/TouchRouter.cpp
     ../src/app/CADApp.cpp
     ../src/app/CADAppRender.cpp

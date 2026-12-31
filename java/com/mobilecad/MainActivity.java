@@ -17,9 +17,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * NativeActivity plus Android's document picker, which gives the app access to files it did not
- * create without any storage permission. The picked file is copied to cacheDir/import/ on a
- * background thread and its path is passed to native code (src/platform/FilePicker.cpp).
+ * NativeActivity plus opening a web page and Android's document picker, which gives the app access
+ * to files it did not create without any storage permission. The picked file is copied to
+ * cacheDir/import/ on a background thread and its path is passed to native code
+ * (src/platform/FilePicker.cpp).
  */
 public class MainActivity extends NativeActivity
 {
@@ -43,6 +44,23 @@ public class MainActivity extends NativeActivity
     public void openFilePicker()
     {
         runOnUiThread(new ShowPicker(this));
+    }
+
+    /** Called from native code on the render thread. False if no app can show the page. */
+    public boolean openWebPage(String url)
+    {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        try
+        {
+            startActivity(intent);
+            return true;
+        }
+        catch (ActivityNotFoundException | SecurityException e)
+        {
+            Log.e(TAG, "web page: no app can open it", e);
+            return false;
+        }
     }
 
     private void showPicker()

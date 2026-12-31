@@ -136,6 +136,7 @@ src/
 ├── platform/
 │   ├── AndroidInsets.{h,cpp}                 # System-bar + cutout insets via JNI (retried until the view is attached)
 │   ├── FilePicker.{h,cpp}                    # "Open file...": document picker via java/com/mobilecad/MainActivity.java
+│   ├── WebPage.{h,cpp}                       # "Open the guide" in Help: opens the browser via MainActivity.java
 │   └── TouchRouter.{h,cpp}                   # Per-gesture touch ownership (ImGui vs 3D canvas), CANCEL/POINTER_UP
 ├── app/
 │   ├── CADApp.h                              # CADApp class (all members)
