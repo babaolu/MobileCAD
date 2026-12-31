@@ -1258,8 +1258,10 @@ Result hollow(const Solid& part, double thickness, OpenSide open, const Context&
                       ". Hollow it before adding small details.");
     const char* const tooThick = "The wall is too thick: no room is left inside.";
 
-    // The sphere's points lie on the axes, so flat walls get exactly this thickness
-    const Solid ball = Manifold::Sphere(thickness, solid.NumTri() <= 800 ? 16 : 8);
+    // The ball's points lie on the axes, so walls square to an axis get exactly this thickness. Its
+    // flat faces make other walls a little thinner: 16 segments keep nearly all of them above 95 %,
+    // 8 segments left only 84 %.
+    const Solid ball = Manifold::Sphere(thickness, 16);
     Result inside = finish(solid.WithContext(ctx).MinkowskiDifference(ball), ctx, tooThick);
     if (!inside.ok())
         return inside;

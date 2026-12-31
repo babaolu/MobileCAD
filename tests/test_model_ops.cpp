@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <limits>
@@ -57,6 +58,95 @@ void size(const Result& r, vec3 lo, vec3 hi, const std::string& what, double tol
 Solid box(double x, double y, double z)
 {
     return Manifold::Cube({x, y, z}, true);
+}
+
+double pointToTriangle(vec3 p, vec3 a, vec3 b, vec3 c)
+{
+    const auto dot = [](vec3 u, vec3 v) { return u.x * v.x + u.y * v.y + u.z * v.z; };
+    const auto length = [&dot](vec3 v) { return std::sqrt(dot(v, v)); };
+    const auto toEdge = [&](vec3 from, vec3 to)
+    {
+        const vec3 edge = to - from;
+        const double t =
+            std::clamp(dot(p - from, edge) / std::max(dot(edge, edge), 1e-300), 0., 1.);
+        return length(p - from - edge * t);
+    };
+    double nearest = std::min({toEdge(a, b), toEdge(b, c), toEdge(c, a)});
+    const vec3 u = b - a, v = c - a, w = p - a;
+    const double uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v);
+    const double d = uu * vv - uv * uv;
+    if (d > 1e-300)
+    {
+        const double s = (vv * wu - uv * wv) / d;
+        const double t = (uu * wv - uv * wu) / d;
+        if (s >= 0.0 && t >= 0.0 && s + t <= 1.0)
+            nearest = std::min(nearest, length(w - u * s - v * t));
+    }
+    return nearest;
+}
+
+// The wall behind every corner of the cavity: at least 95 % of what was asked at 98 % of the
+// corners, and never under 85 %
+void checkWall(const Solid& part, double wall, const std::string& what)
+{
+    const auto start = std::chrono::steady_clock::now();
+    const Result r = hollow(part, wall, OpenSide::None, Context());
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (!solidOk(r, what))
+        return;
+    const manifold::MeshGL64 cavity = (part - r.solid).GetMeshGL64();
+    const manifold::MeshGL64 outer = part.GetMeshGL64();
+    std::vector<double> walls;
+    for (size_t i = 0; i < cavity.NumVert(); ++i)
+    {
+        double nearest = std::numeric_limits<double>::max();
+        for (size_t t = 0; t < outer.NumTri(); ++t)
+        {
+            const auto corners = outer.GetTriVerts(t);
+            nearest = std::min(
+                nearest,
+                pointToTriangle(cavity.GetVertPos(i), outer.GetVertPos(corners[0]),
+                                outer.GetVertPos(corners[1]), outer.GetVertPos(corners[2])));
+        }
+        walls.push_back(nearest / wall);
+    }
+    if (!check(walls.size() >= 4, what + ": has a cavity"))
+        return;
+    std::sort(walls.begin(), walls.end());
+    // 98 % of the corners have at least this much
+    const double most = walls[static_cast<size_t>(std::ceil(double(walls.size()) * 0.02))];
+    std::printf(
+        "  %-22s %5zu triangles, %5zu corners: thinnest %.1f %%, 98 %% have %.1f %%, %.1f s\n",
+        what.c_str(), part.NumTri(), walls.size(), walls.front() * 100.0, most * 100.0, seconds);
+    check(most >= 0.95, what + ": 98 % of the corners have 95 % of the wall");
+    check(walls.front() >= 0.85, what + ": no corner is under 85 % of the wall");
+}
+
+void testWalls()
+{
+    const Context ctx;
+    const auto round = [](double radius, double flutes, int points)
+    {
+        Outline o;
+        for (int i = 0; i < points; ++i)
+        {
+            const double a = 2.0 * kPi * i / points;
+            const double r = radius * (1.0 + flutes * std::cos(8.0 * a));
+            o.push_back({r * std::cos(a), r * std::sin(a)});
+        }
+        return o;
+    };
+    ShapeParams vase;
+    vase.twistDeg = 120.0f;
+    vase.topScale = 1.4f;
+    checkWall(extrude(kSquare, 1.5, vase, ctx).solid, 0.05, "twisted vase");
+    vase.twistDeg = 60.0f;
+    checkWall(extrude(round(0.5, 0.12, 64), 1.5, vase, ctx).solid, 0.05, "fluted vase");
+    checkWall(extrude(round(0.5, 0.0, 128), 1.2, ShapeParams(), ctx).solid, 0.05,
+              "128-sided cylinder");
+    checkWall(Manifold::Sphere(1.0, 32), 0.1, "32-segment sphere");
+    checkWall(Manifold::Sphere(1.0, 48), 0.1, "48-segment sphere");
 }
 
 void testExtrude()
@@ -529,13 +619,19 @@ void testRandom(int rounds, unsigned seed)
 
 }  // namespace
 
-// No arguments: the fixed cases. "random COUNT SEED": random shapes.
+// No arguments: the fixed cases. "random COUNT SEED": random shapes. "walls": how thick the walls
+// of hollow parts are.
 int main(int argc, char** argv)
 {
     if (argc > 3 && std::string(argv[1]) == "random")
     {
         testRandom(std::atoi(argv[2]), static_cast<unsigned>(std::atoi(argv[3])));
         return report("model_ops random");
+    }
+    if (argc > 1 && std::string(argv[1]) == "walls")
+    {
+        testWalls();
+        return report("model_ops walls");
     }
     testExtrude();
     testSweep();
