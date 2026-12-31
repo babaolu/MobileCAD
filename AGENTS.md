@@ -233,6 +233,7 @@ scripts/build_apk.sh                          # Automated one-step build & packa
 ## Slow modelling steps
 
 - Anything that can take longer than a frame or two goes through `CADApp::startJob()`: `work` runs on the worker with copies and returns finished parts or an error; `apply` runs on the main thread after the GPU buffers exist. Only then is the undo state saved, so the scene is always the old one or the finished one.
+- A new `MeshBuffer` member of `CADApp` must be reset in `CADApp::dropMeshes()`. Otherwise it is freed on the next window's device, and the app crashes after Home and back.
 - `work` must not touch `CADApp`, Vulkan or ImGui. Pass its `ops::Context` on, or Cancel can't stop it.
 - Get a part's solid from `worldSolid(part)` or `getWorldManifold()`, never from `localManifold`: after Undo and loading, that is empty. An empty result means that the mesh isn't closed.
 

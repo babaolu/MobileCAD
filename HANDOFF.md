@@ -15,11 +15,11 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-31 (Africa/Lagos)._
 
-**Version 1.4.0 "General tools" is being tested** on the branch `general-tools`. All its code, documents and laptop tests
-are done. On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping. Saving, undo, redo
-and reopening gave identical files for all of them except the city block, whose check was interrupted. Still to do on the
-phone: that check, Cancel and Home during "Working...", Loft, Mirror and Slice, the import dialog, the largest UI size
-and the 184,000-triangle scene. Nothing is merged
+**Version 1.4.0 "General tools" is finished and waiting for the owner's review** on the branch `general-tools`. The
+laptop tests pass. On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping, and saving,
+undo, redo and reopening gave identical files. Cancel, BACK and Home during "Working...", all the new tools, importing,
+the largest UI size, a 1 cm part beside a 50 m plate and the 184,452-triangle scene (120 fps) were checked too. Not
+checked on the phone: saving as .mcadx, importing through "Open file..." and the Termux build. Nothing is merged
 or released: the owner says "merge", and later "release 1.4.0". The latest published version is 1.3.1 (tag `v1.3.1`).
 
 - After "merge": merge into main with `--no-ff`, push, delete the branch, run the `Release` workflow with an empty

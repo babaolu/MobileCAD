@@ -804,8 +804,10 @@ void CADApp::renderBakeConfirm()
         std::min(dp(240.0f), (areaMax.x - areaMin.x) - ImGui::GetStyle().WindowPadding.x * 2.0f),
         touchTarget());
     ImGui::PushTextWrapPos(btn.x);
-    ImGui::Text("This turns %s into plain solids. Their building sizes will no longer be editable.",
-                m_bakeNames.c_str());
+    const bool several = m_bakeNames.find(", ") != std::string::npos;
+    ImGui::Text("This turns %s into %s. %s building sizes will no longer be editable.",
+                m_bakeNames.c_str(), several ? "plain solids" : "a plain solid",
+                several ? "Their" : "Its");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
 
