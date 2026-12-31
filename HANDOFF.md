@@ -15,15 +15,16 @@ status, don't append a diary; finished work belongs in commit messages. When a t
 
 _Last updated: 2026-12-31 (Africa/Lagos)._
 
-**Version 1.4.0 "General tools" is merged into `main` and not released.** The next step is the owner's: "release 1.4.0"
-(then follow "Releases" in `AGENTS.md`). The laptop tests and the `Release` build with an empty version pass. On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping, and saving,
+**Version 1.4.0 "General tools" is published** (tag `v1.4.0`, version code 6). No task is in progress; the next one on
+the roadmap is 1.5.0 Build scripts. The laptop tests pass.
+
+On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping, and saving,
 undo, redo and reopening gave identical files. Cancel, BACK and Home during "Working...", all the new tools, importing,
 the largest UI size, a 1 cm part beside a 50 m plate, the 184,452-triangle scene (120 fps) and .mcadx were checked too.
 The view moves by itself only when an edit takes the part out of it (`rendering/PartWatch.h`), never because the camera
 moved. Importing an STL (mm) and an OBJ ("Centre it" off) through "Open file..." works. Hollow takes parts of up to 3,500
 triangles, about 10 s for the slowest, and Cancel stops it within 0.3 s. Not checked on the phone: a real pinch (adb
-can't make one) and the Termux build. The latest
-published version is 1.3.1 (tag `v1.3.1`).
+can't make one) and the Termux build.
 
 - Release certificate SHA-256, the same for every release (`scripts/release_cert.sha256`):
   `b827c57a490d2923a4191472b2fcf4c3b6d3dd46b0783eaa14613b64a9c9dc0d`
@@ -42,7 +43,6 @@ published version is 1.3.1 (tag `v1.3.1`).
 **Principle: MobileCAD is for building anything.** Prefer general tools that combine. A narrow tool is only an option
 inside a general one.
 
-- **1.4.0 General tools:** merged, waiting for the owner to release it (see "Now").
 - **1.5.0 Build scripts:** a readable list of steps with named values, played on screen step by step, each a normal
   undoable action. An agent can build a large model live, and changing one value rebuilds it.
 - **1.6.0 Free surfaces.**
