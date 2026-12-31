@@ -18,8 +18,10 @@ _Last updated: 2026-12-31 (Africa/Lagos)._
 **Version 1.4.0 "General tools" is finished and waiting for the owner's review** on the branch `general-tools`. The
 laptop tests pass. On the phone, the gear, fan, bolt, spring, mug, vase and city block were built by tapping, and saving,
 undo, redo and reopening gave identical files. Cancel, BACK and Home during "Working...", all the new tools, importing,
-the largest UI size, a 1 cm part beside a 50 m plate and the 184,452-triangle scene (120 fps) were checked too. Not
-checked on the phone: saving as .mcadx, importing through "Open file..." and the Termux build. Nothing is merged
+the largest UI size, a 1 cm part beside a 50 m plate, the 184,452-triangle scene (120 fps) and .mcadx were checked too.
+The view moves by itself only when an edit takes the part out of it (`rendering/PartWatch.h`), never because the camera
+moved. Not checked on the phone: importing through "Open file...", a real pinch (adb can't make one) and the Termux
+build. Nothing is merged
 or released: the owner says "merge", and later "release 1.4.0". The latest published version is 1.3.1 (tag `v1.3.1`).
 
 - After "merge": merge into main with `--no-ff`, push, delete the branch, run the `Release` workflow with an empty
