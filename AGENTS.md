@@ -253,7 +253,9 @@ scripts/build_apk.sh                          # Automated one-step build & packa
   every tap or swipe in the top 700 px, check that the `NotificationShade` window says `isReadyForDisplay()=false`
   (`dumpsys window windows`), and wait if it doesn't.
 - When another app or a call comes to the front, end the command with code 75: `on_phone.sh` then leaves the screen as
-  it is. A phone counts as at rest only when `lastUserActivityTime` hasn't changed for a minute and no call is on.
+  it is. `on_phone.sh` itself waits until `scripts/wait_rest.sh`
+  says "at rest" (a minute without activity or a call), doesn't start on a locked phone, and stops with code 75 when
+  somebody touches the phone. Installing with adb counts as a batch too.
 - Never ask the owner anything, wait for approval, or report while MobileCAD is on screen.
 - A batch that timed out or stopped with an error is not a pass. Say so in the report.
 
